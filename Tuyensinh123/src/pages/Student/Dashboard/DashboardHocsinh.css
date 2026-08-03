@@ -208,50 +208,6 @@ body {
   line-height: 1.6;
 }
 
-/* Status Timeline */
-.status-timeline {
-  display: flex;
-  justify-content: space-between;
-}
-.status-item {
-  position: relative;
-  text-align: center;
-  flex: 1;
-}
-.status-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background-color: #d9d9d9;
-  border: 2px solid #fff;
-  margin: 0 auto 8px auto;
-}
-.status-item.completed .status-dot,
-.status-item.active .status-dot {
-  background-color: #1890ff;
-}
-.status-item.active .status-dot {
-  background-color: #faad14;
-}
-.status-line {
-  position: absolute;
-  top: 5px;
-  left: 50%;
-  right: -50%;
-  height: 2px;
-  background-color: #d9d9d9;
-  z-index: -1;
-}
-.status-item:last-child .status-line {
-  display: none;
-}
-.status-item.completed .status-line {
-  background-color: #1890ff;
-}
-.status-label {
-  font-size: 12px;
-}
-
 /* Records Table */
 .records-table {
   width: 100%;

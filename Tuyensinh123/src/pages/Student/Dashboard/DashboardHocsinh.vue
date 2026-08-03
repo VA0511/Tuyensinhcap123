@@ -32,22 +32,6 @@
                   <p>Mã: <strong>HS12345</strong></p>
                 </div>
               </div>
-              <div class="status-timeline">
-                <div class="status-item completed">
-                  <div class="status-dot"></div>
-                  <div class="status-line"></div>
-                  <div class="status-label">Đã nộp</div>
-                </div>
-                <div class="status-item active">
-                  <div class="status-dot"></div>
-                  <div class="status-line"></div>
-                  <div class="status-label">Đang xử lý</div>
-                </div>
-                <div class="status-item">
-                  <div class="status-dot"></div>
-                  <div class="status-label">Công bố kết quả</div>
-                </div>
-              </div>
             </div>
             <div class="card">
               <h3 class="card-title">HỒ SƠ CỦA TÔI</h3>
