@@ -1,0 +1,138 @@
+/* Page container */
+.login-page-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; /* Modern font stack */
+  background-color: #f0f2f5; /* Light grey background */
+  position: relative; /* For absolute positioning of the brand */
+}
+
+/* Brand logo in top-left */
+.page-brand {
+  position: absolute;
+  top: 2rem;
+  left: 3rem;
+  font-size: 2rem;
+  font-weight: bold;
+  color: #1d2129;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Main content wrapper */
+.login-main-content {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5rem;
+  width: 100%;
+  max-width: 1100px;
+  padding: 0 2rem;
+}
+
+/* Feature introduction section */
+.feature-introduction {
+  flex: 1;
+  color: #1c1e21;
+}
+
+.feature-introduction h2 {
+  font-size: 2.5rem; /* Slightly smaller font size */
+  font-weight: 700;
+  margin-bottom: 1rem;
+}
+
+.feature-introduction p {
+  font-size: 1.2rem;
+  line-height: 1.6;
+  margin-bottom: 2rem;
+  max-width: 500px;
+}
+
+.feature-introduction ul {
+  list-style: none;
+  padding: 0;
+}
+
+/* Login form wrapper */
+.login-form-wrapper {
+  background: #fff;
+  padding: 2.5rem 3.5rem;
+  border-radius: 16px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1), 0 8px 16px rgba(0, 0, 0, 0.1);
+  width: 100%;
+  max-width: 430px;
+  flex-shrink: 0; /* Prevent form from shrinking */
+}
+.login-form-wrapper h2 {
+  text-align: center;
+  margin-bottom: 2rem;
+  font-size: 2.2rem;
+  color: #333;
+  font-weight: 600;
+}
+
+.feature-introduction li {
+  font-size: 1.1rem;
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: flex-start;
+}
+
+.feature-icon {
+  margin-right: 0.75rem;
+  color: #667eea; /* Use theme color for checkmark */
+  line-height: 1.5;
+}
+
+/* Form fields */
+.form-field {
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+
+.form-field label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: #444;
+}
+
+.form-field input {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 1rem;
+  box-sizing: border-box;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.form-field input:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
+}
+
+/* Submit button */
+.submit-button {
+  width: 100%;
+  padding: 0.9rem;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  font-size: 1.1rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.submit-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
