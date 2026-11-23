@@ -76,6 +76,8 @@ const handleLogout = () => {
     display: flex;
     flex-direction: column;
     box-shadow: 8px 0 30px rgba(37, 99, 235, 0.2);
+    z-index: 1000;
+    flex-shrink: 0;
   }
 .sidebar-header {
   display: flex;
@@ -119,39 +121,40 @@ const handleLogout = () => {
   margin: 0;
 }
 
-.sidebar {
-    position: sticky;
-    top: 0;
-    align-self: flex-start;
-    max-height: 100vh;
-    overflow: auto;
-  }
+.nav-item a,
+.nav-item .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  color: #e2e8f0;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-  .nav-item a,
-  .nav-item .nav-link {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 14px;
-    margin-bottom: 8px;
-    border-radius: 12px;
-    color: #e2e8f0;
-    text-decoration: none;
-    transition: all 0.2s ease;
-  }
+.nav-item a:hover,
+.nav-item .nav-link:hover {
+  background: rgba(255,255,255,0.14);
+  transform: translateX(4px);
+}
 
-  .nav-item a:hover,
-  .nav-item .nav-link:hover {
-    background: rgba(255,255,255,0.14);
-    transform: translateX(4px);
-  }
+.nav-item .nav-link.active {
+  background: linear-gradient(90deg, #f59e0b, #f97316);
+  color: white;
+  font-weight: 700;
+  box-shadow: 0 10px 20px rgba(249, 115, 22, 0.25);
+}
 
-  .nav-item .nav-link.active {
-    background: linear-gradient(90deg, #f59e0b, #f97316);
-    color: white;
-    font-weight: 700;
-    box-shadow: 0 10px 20px rgba(249, 115, 22, 0.25);
-  }
+.nav-item .nav-link svg {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+}
 
 .sidebar-footer {
   margin-top: auto;

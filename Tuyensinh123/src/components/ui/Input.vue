@@ -1,0 +1,414 @@
+<script setup lang="ts">
+import { ref, computed } from 'vue'
+import { XIcon, AlertCircleIcon, EyeIcon, EyeOffIcon } from '@/components/ui/icons'
+
+interface Props {
+  modelValue: string
+  type?: 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search'
+  label?: string
+  placeholder?: string
+  error?: string
+  hint?: string
+  counter?: number
+  disabled?: boolean
+  readonly?: boolean
+  required?: boolean
+  autocomplete?: string
+  icon?: string
+  iconTrailing?: string
+  showPasswordToggle?: boolean
+  name?: string
+  id?: string
+  ariaDescribedBy?: string
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  modelValue: '',
+  type: 'text',
+  label: undefined,
+  placeholder: undefined,
+  error: undefined,
+  hint: undefined,
+  counter: undefined,
+  disabled: false,
+  readonly: false,
+  required: false,
+  autocomplete: 'off',
+  icon: undefined,
+  iconTrailing: undefined,
+  showPasswordToggle: false,
+  name: undefined,
+  id: undefined,
+  ariaDescribedBy: undefined
+})
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  blur: [event: FocusEvent]
+  focus: [event: FocusEvent]
+  input: [event: Event]
+  change: [event: Event]
+  clear: []
+  iconClick: [event: MouseEvent]
+  iconTrailingClick: [event: MouseEvent]
+}>()
+
+const inputRef = ref<HTMLInputElement>()
+const showPassword = ref(false)
+const isFocused = ref(false)
+
+const inputType = computed(() => {
+  if (props.type === 'password' && props.showPasswordToggle) {
+    return showPassword.value ? 'text' : 'password'
+  }
+  return props.type
+})
+
+const inputId = computed(() => props.id ?? 'input-' + Math.random().toString(36).slice(2, 9))
+
+const describedByIds = computed(() => {
+  const ids = []
+  if (props.error) ids.push(inputId.value + '-error')
+  if (props.hint) ids.push(inputId.value + '-hint')
+  if (props.counter) ids.push(inputId.value + '-counter')
+  if (props.ariaDescribedBy) ids.push(props.ariaDescribedBy)
+  return ids.join(' ') || undefined
+})
+
+const charCount = computed(() => props.modelValue.length)
+
+const hasError = computed(() => !!props.error)
+const hasCounter = computed(() => props.counter !== undefined)
+
+const wrapperClasses = computed(() => {
+  let cls = 'input-wrapper'
+  if (isFocused.value) cls += ' input-wrapper--focused'
+  if (hasError.value) cls += ' input-wrapper--error'
+  if (props.disabled) cls += ' input-wrapper--disabled'
+  if (props.readonly) cls += ' input-wrapper--readonly'
+  return cls
+})
+
+const containerClasses = computed(() => {
+  let cls = 'input__container'
+  if (props.icon) cls += ' input__container--with-icon'
+  if (props.iconTrailing || props.showPasswordToggle || (hasError.value && !props.disabled)) {
+    cls += ' input__container--with-icon-trailing'
+  }
+  return cls
+})
+
+const counterClasses = computed(() => {
+  let cls = ''
+  if (charCount.value >= (props.counter ?? 0) * 0.9) cls += ' input__counter--warning'
+  if (charCount.value > (props.counter ?? 0)) cls += ' input__counter--error'
+  return cls.trim()
+})
+
+const handleInput = (event: Event) => {
+  const target = event.target as HTMLInputElement
+  emit('update:modelValue', target.value)
+  emit('input', event)
+}
+
+const handleBlur = (event: FocusEvent) => {
+  isFocused.value = false
+  emit('blur', event)
+}
+
+const handleFocus = (event: FocusEvent) => {
+  isFocused.value = true
+  emit('focus', event)
+}
+
+const handleChange = (event: Event) => {
+  emit('change', event)
+}
+
+const clearInput = () => {
+  emit('update:modelValue', '')
+  emit('clear')
+  inputRef.value?.focus()
+}
+
+const togglePassword = () => {
+  showPassword.value = !showPassword.value
+  inputRef.value?.focus()
+}
+
+const handleIconClick = (event: MouseEvent) => {
+  emit('iconClick', event)
+}
+
+const handleIconTrailingClick = (event: MouseEvent) => {
+  emit('iconTrailingClick', event)
+}
+</script>
+
+<template>
+  <div :class="wrapperClasses">
+    <label v-if="props.label" :for="inputId" class="input__label">
+      {{ props.label }}
+      <span v-if="props.required" class="input__required" aria-hidden="true">*</span>
+    </label>
+
+    <div :class="containerClasses">
+      <component
+        v-if="props.icon"
+        :is="props.icon"
+        class="input__icon input__icon--leading"
+        aria-hidden="true"
+        @click="handleIconClick"
+      />
+
+      <input
+        ref="inputRef"
+        :id="inputId"
+        :type="inputType"
+        :value="props.modelValue"
+        :placeholder="props.placeholder"
+        :disabled="props.disabled"
+        :readonly="props.readonly"
+        :required="props.required"
+        :autocomplete="props.autocomplete"
+        :aria-invalid="hasError"
+        :aria-describedby="describedByIds"
+        :aria-label="props.label"
+        :name="props.name"
+        class="input__field"
+        @input="handleInput"
+        @blur="handleBlur"
+        @focus="handleFocus"
+        @change="handleChange"
+      />
+
+      <div v-if="props.showPasswordToggle" class="input__icon input__icon--trailing input__icon--button" @click="togglePassword" aria-label="Toggle password visibility">
+        <component :is="showPassword ? 'EyeOffIcon' : 'EyeIcon'" class="icon" aria-hidden="true" />
+      </div>
+
+      <component
+        v-else-if="props.iconTrailing"
+        :is="props.iconTrailing"
+        class="input__icon input__icon--trailing"
+        aria-hidden="true"
+        @click="handleIconTrailingClick"
+      />
+
+      <button
+        v-else-if="hasError && !props.disabled"
+        type="button"
+        class="input__icon input__icon--trailing input__icon--button input__clear"
+        @click="clearInput"
+        aria-label="Clear input"
+      >
+        <XIcon class="icon" aria-hidden="true" />
+      </button>
+    </div>
+
+    <div v-if="props.error" :id="inputId + '-error'" class="input__message input__message--error" role="alert">
+      <AlertCircleIcon class="icon" aria-hidden="true" />
+      <span>{{ props.error }}</span>
+    </div>
+
+    <div v-else-if="props.hint" :id="inputId + '-hint'" class="input__message input__message--hint">
+      {{ props.hint }}
+    </div>
+
+    <div v-if="hasCounter" :id="inputId + '-counter'" class="input__counter">
+      <span :class="counterClasses">
+        {{ charCount }}{{ props.counter ? ' / ' + props.counter : '' }}
+      </span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.input-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  width: 100%;
+}
+
+.input__label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-primary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.input__required {
+  color: var(--color-error-500);
+}
+
+.input__container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--color-bg-secondary);
+  border: 1.5px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+  transition: all var(--duration-fast);
+}
+
+.input__container:hover:not(.input__container--disabled):not(.input__container--readonly) {
+  border-color: var(--color-border-secondary);
+}
+
+.input__container--focused {
+  border-color: var(--color-border-focus);
+  box-shadow: 0 0 0 3px var(--color-brand-200);
+}
+
+.input__container--error {
+  border-color: var(--color-border-error);
+  box-shadow: 0 0 0 3px var(--color-error-200);
+}
+
+.input__container--disabled {
+  background: var(--color-neutral-100);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.input__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--color-text-tertiary);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.input__icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.input__icon--leading {
+  border-right: 1px solid var(--color-border-primary);
+  margin-right: var(--space-2);
+}
+
+.input__icon--trailing {
+  border-left: 1px solid var(--color-border-primary);
+  margin-left: var(--space-2);
+}
+
+.input__icon--button {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: var(--color-text-tertiary);
+  transition: color var(--duration-fast);
+}
+
+.input__icon--button:hover {
+  color: var(--color-text-secondary);
+}
+
+.input__icon--button:focus-visible {
+  outline: none;
+  color: var(--color-brand-600);
+  background: var(--color-brand-50);
+  border-radius: var(--radius-md);
+}
+
+.input__clear {
+  width: 32px;
+  height: 32px;
+  margin: var(--space-1);
+  border-left: none;
+  color: var(--color-text-tertiary);
+}
+
+.input__clear:hover {
+  color: var(--color-error-500);
+  background: var(--color-error-50);
+}
+
+.input__field {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-3) var(--space-1);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--color-text-primary);
+  background: transparent;
+  border: none;
+  outline: none;
+  width: 100%;
+}
+
+.input__field::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.input__field:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.input__field:-webkit-autofill,
+.input__field:-webkit-autofill:hover,
+.input__field:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--color-bg-secondary) inset !important;
+  box-shadow: 0 0 0 1000px var(--color-bg-secondary) inset !important;
+}
+
+.input__message {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--text-sm);
+  padding: 0 var(--space-1);
+}
+
+.input__message .icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.input__message--error {
+  color: var(--color-error-600);
+}
+
+.input__message--error .icon {
+  color: var(--color-error-500);
+}
+
+.input__message--hint {
+  color: var(--color-text-tertiary);
+}
+
+.input__counter {
+  display: flex;
+  justify-content: flex-end;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  padding: 0 var(--space-1);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.input__counter--warning {
+  color: var(--color-warning-600);
+}
+
+.input__counter--error {
+  color: var(--color-error-600);
+  font-weight: var(--weight-semibold);
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+  .input__icon { width: 36px; height: 36px; }
+  .input__field { padding: var(--space-2-5) var(--space-1); }
+}
+</style>
