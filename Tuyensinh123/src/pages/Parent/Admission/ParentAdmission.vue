@@ -1,14 +1,5 @@
 <template>
-  <div class="parent-layout">
-    <SidebarParent />
-    <main class="parent-main">
-      <header class="page-header">
-        <div>
-          <p class="eyebrow">Cổng thông tin Phụ huynh</p>
-          <h1>Đăng ký tuyển sinh mới</h1>
-          <p class="page-description">Nộp hồ sơ đăng ký tuyển sinh cho con bạn trực tuyến</p>
-        </div>
-      </header>
+  <PageLayout title="Đăng ký tuyển sinh" subtitle="Nộp hồ sơ đăng ký tuyển sinh cho con trực tuyến">
 
       <section class="progress-stepper">
         <div class="step" :class="{ active: currentStep >= 1, completed: currentStep > 1 }">
@@ -204,13 +195,12 @@
           <span v-else>Nộp hồ sơ</span>
         </button>
       </div>
-    </main>
-  </div>
+  </PageLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import SidebarParent from '@/components/Sidebar/SidebarParent.vue'
+import PageLayout from '@/components/layout/PageLayout.vue'
 
 const currentStep = ref(1)
 const loading = ref(false)
@@ -424,4 +414,86 @@ const submitForm = async () => {
 
 <style scoped>
 @import './ParentAdmission.css';
+
+.progress-stepper,
+.form-section,
+.form-navigation {
+  animation: fadeSlideUp var(--duration-slow) var(--ease-out) both;
+}
+
+.form-section {
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-secondary);
+  box-shadow: var(--shadow-sm);
+}
+
+.step-circle,
+.step.active .step-circle {
+  border: 0;
+  background: var(--color-brand-100);
+  color: var(--color-brand-700);
+  box-shadow: none;
+}
+
+.step.active .step-circle {
+  background: var(--color-brand-gradient);
+  color: var(--color-text-inverse);
+  box-shadow: var(--shadow-sm);
+}
+
+.step.completed .step-circle {
+  background: var(--color-success-500);
+  color: white;
+}
+
+.step-line.completed { background: var(--color-success-500); }
+
+.form-fieldset legend {
+  color: var(--color-text-primary);
+  border-bottom: 1px solid var(--color-border-primary);
+}
+
+.form-group input,
+.form-group select {
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+  border-color: var(--color-brand-500);
+  box-shadow: 0 0 0 3px var(--color-brand-100);
+}
+
+.upload-area,
+.confirmation,
+.file-item {
+  border-radius: var(--radius-xl);
+}
+
+.btn-primary,
+.btn-secondary {
+  min-height: 44px;
+  border-radius: var(--radius-lg);
+  transition: all var(--duration-fast) var(--ease-out);
+}
+
+.btn-primary {
+  background: var(--action);
+  border-color: var(--action);
+}
+
+.btn-primary:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.btn-secondary { background: var(--color-bg-secondary); border: 1px solid var(--color-border-primary); }
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 </style>

@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import Login from '@/pages/Login/Login.vue'
 
 // Student pages
-import DashboardHocsinh from '@/pages/Student/Dashboard/DashboardHocsinh.vue'
+import Dashboard from '@/pages/Student/Dashboard/Dashboard.vue'
 import AdmissionForm from '@/pages/Student/AdmissionForm/AdmissionForm.vue'
 import StudentInfo from '@/pages/Student/StudentInfo/StudentInfo.vue'
 import Result from '@/pages/Student/Result/Result.vue'
@@ -40,7 +40,7 @@ const router = createRouter({
     {
       path: '/student/dashboard',
       name: 'student-dashboard',
-      component: DashboardHocsinh
+      component: Dashboard
     },
     {
       path: '/student/admission',

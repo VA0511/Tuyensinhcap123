@@ -34,8 +34,9 @@
 }
 
 h1 {
-  font-size: clamp(1.8rem, 3vw, 2.8rem);
-  letter-spacing: -0.03em;
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 

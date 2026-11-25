@@ -19,31 +19,48 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'admission', label: 'Đăng ký cho con', to: '/parent/admission', icon: 'DocumentPlusIcon' },
     { id: 'applications', label: 'Hồ sơ đã nộp', to: '/parent/applications', icon: 'DocumentListIcon' },
     { id: 'result', label: 'Tra cứu kết quả', to: '/parent/result', icon: 'MagnifyingGlassIcon' },
-    { id: 'profile', label: 'Hồ sơ con', to: '/parent/profile', icon: 'UserCircleIcon' }
+    { id: 'profile', label: 'Hồ sơ con', to: '/parent/profile', icon: 'UserCircleIcon' },
+    { id: 'notifications', label: 'Thông báo', to: '/parent/notifications', icon: 'BellIcon' },
+    { id: 'help', label: 'Hướng dẫn & FAQ', to: '/parent/help', icon: 'HelpIcon' },
+    { id: 'contact', label: 'Liên hệ hỗ trợ', to: '/parent/contact', icon: 'EnvelopeIcon' }
   ],
   schooladmin: [
-    { id: 'dashboard', label: 'Tổng quan', to: '/school-admin/dashboard', icon: 'HomeIcon' },
+    { id: 'dashboard', label: 'Tổng quan trường', to: '/school-admin/dashboard', icon: 'HomeIcon' },
     { id: 'applications', label: 'Hồ sơ đăng ký', to: '/school-admin/applications', icon: 'DocumentListIcon' },
     { id: 'quotas', label: 'Chỉ tiêu tuyển sinh', to: '/school-admin/quotas', icon: 'ChartBarIcon' },
-    { id: 'classes', label: 'Phân lớp', to: '/school-admin/classes', icon: 'AcademicCapIcon' }
+    { id: 'classes', label: 'Phân lớp', to: '/school-admin/classes', icon: 'AcademicCapIcon' },
+    { id: 'entrance-exams', label: 'Kỳ thi nhập học', to: '/school-admin/entrance-exams', icon: 'ClipboardDocumentListIcon' },
+    { id: 'announcements', label: 'Thông báo nhập học', to: '/school-admin/announcements', icon: 'BellIcon' },
+    { id: 'reports', label: 'Báo cáo trường', to: '/school-admin/reports', icon: 'ChartBarIcon' },
+    { id: 'settings', label: 'Cài đặt trường', to: '/school-admin/settings', icon: 'CogIcon' }
   ],
   departmentadmin: [
-    { id: 'dashboard', label: 'Tổng quan', to: '/department-admin/dashboard', icon: 'HomeIcon' },
+    { id: 'dashboard', label: 'Tổng quan phòng', to: '/department-admin/dashboard', icon: 'HomeIcon' },
     { id: 'schools', label: 'Trường trong quản lý', to: '/department-admin/schools', icon: 'BuildingOfficeIcon' },
     { id: 'applications', label: 'Hồ sơ học sinh', to: '/department-admin/applications', icon: 'DocumentListIcon' },
-    { id: 'quotas', label: 'Chỉ tiêu phân bổ', to: '/department-admin/quotas', icon: 'ChartBarIcon' }
+    { id: 'quotas', label: 'Chỉ tiêu phân bổ', to: '/department-admin/quotas', icon: 'ChartBarIcon' },
+    { id: 'inspections', label: 'Kiểm tra hồ sơ', to: '/department-admin/inspections', icon: 'ShieldCheckIcon' },
+    { id: 'reports', label: 'Báo cáo phòng', to: '/department-admin/reports', icon: 'ChartBarIcon' },
+    { id: 'settings', label: 'Cài đặt phòng', to: '/department-admin/settings', icon: 'CogIcon' }
   ],
   districtadmin: [
     { id: 'dashboard', label: 'Tổng quan', to: '/district-admin/dashboard', icon: 'HomeIcon' },
     { id: 'schools', label: 'Danh sách trường', to: '/district-admin/schools', icon: 'BuildingOfficeIcon' },
     { id: 'exams', label: 'Kỳ thi & chỉ tiêu', to: '/district-admin/exams', icon: 'ClipboardDocumentListIcon' },
-    { id: 'applications', label: 'Hồ sơ học sinh', to: '/district-admin/applications', icon: 'DocumentListIcon' }
+    { id: 'applications', label: 'Hồ sơ học sinh', to: '/district-admin/applications', icon: 'DocumentListIcon' },
+    { id: 'accounts', label: 'Tài khoản quản lý', to: '/district-admin/accounts', icon: 'UserCircleIcon' },
+    { id: 'reports', label: 'Báo cáo & thống kê', to: '/district-admin/reports', icon: 'ChartBarIcon' }
   ],
   provinceadmin: [
     { id: 'dashboard', label: 'Tổng quan toàn tỉnh', to: '/province-admin/dashboard', icon: 'HomeIcon' },
     { id: 'districts', label: 'Quản lý Huyện/Phòng', to: '/province-admin/districts', icon: 'MapIcon' },
     { id: 'schools', label: 'Danh sách trường', to: '/province-admin/schools', icon: 'BuildingOfficeIcon' },
-    { id: 'quotas', label: 'Phân bổ chỉ tiêu', to: '/province-admin/quotas', icon: 'ChartBarIcon' }
+    { id: 'exams', label: 'Kỳ thi & chỉ tiêu tỉnh', to: '/province-admin/exams', icon: 'ClipboardDocumentListIcon' },
+    { id: 'applications', label: 'Hồ sơ toàn tỉnh', to: '/province-admin/applications', icon: 'DocumentListIcon' },
+    { id: 'quotas', label: 'Phân bổ chỉ tiêu', to: '/province-admin/quotas', icon: 'ChartBarIcon' },
+    { id: 'accounts', label: 'Tài khoản quản trị', to: '/province-admin/accounts', icon: 'UserCircleIcon' },
+    { id: 'reports', label: 'Báo cáo & thống kê', to: '/province-admin/reports', icon: 'ChartBarIcon' },
+    { id: 'settings', label: 'Cài đặt hệ thống', to: '/province-admin/settings', icon: 'CogIcon' }
   ]
 }
 
@@ -62,7 +79,7 @@ const role = computed(() => {
   return 'student'
 })
 
-const navigation = computed(() => navigationConfig[role.value] || navigationConfig.student)
+const navigation = computed(() => navigationConfig[role.value] || navigationConfig.student || [])
 
 // User info (in real app, get from auth store)
 const roleLabels: Record<string, string> = {
@@ -75,8 +92,8 @@ const roleLabels: Record<string, string> = {
 }
 
 const user = computed(() => ({
-  name: 'Nguyễn Văn A',
-  email: 'student@example.com',
+  name: role.value === 'parent' ? 'Nguyễn Văn B' : role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : 'Nguyễn Văn A',
+  email: role.value === 'parent' ? 'parent@example.com' : role.value === 'districtadmin' ? 'district@example.com' : role.value === 'schooladmin' ? 'school@example.com' : role.value === 'departmentadmin' ? 'department@example.com' : role.value === 'provinceadmin' ? 'province@example.com' : 'student@example.com',
   avatar: null,
   role: roleLabels[role.value] || 'Học sinh'
 }))
@@ -106,8 +123,8 @@ const mainClasses = computed(() => {
     <!-- Main Content -->
     <div class="page-layout__main" :class="mainClasses">
       <Header
-        :title="$attrs.title"
-        :subtitle="$attrs.subtitle"
+        :title="$attrs.title as string | undefined"
+        :subtitle="$attrs.subtitle as string | undefined"
         :show-breadcrumb="$attrs.showBreadcrumb !== false"
         @toggle-sidebar="handleToggleSidebar"
       />

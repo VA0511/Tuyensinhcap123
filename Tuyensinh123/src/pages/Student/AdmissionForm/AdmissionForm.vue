@@ -11,17 +11,17 @@ import FileUpload from '@/components/ui/FileUpload.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Alert from '@/components/ui/Alert.vue'
 import { useToast } from '@/composables/useToast'
-import { DocumentPlusIcon, CheckCircleIcon, ArrowRightIcon, UploadIcon, XIcon, AlertCircleIcon, InfoIcon, ArrowLeftIcon, UserIcon, UsersIcon, BadgeCheckIcon, ImageIcon, FileIcon, PhoneIcon, MapPinIcon, BuildingOfficeIcon, GraduationCapIcon, CalendarIcon, UserCircleIcon } from '@/components/ui/icons'
+import { DocumentPlusIcon, CheckCircleIcon, ArrowRightIcon, UploadIcon, XIcon, AlertCircleIcon, InfoIcon, ArrowLeftIcon, UserIcon, UsersIcon, BadgeCheckIcon, ImageIcon, FileIcon, FileTextIcon, PhoneIcon, MapPinIcon, BuildingOfficeIcon, GraduationCapIcon, CalendarIcon, UserCircleIcon, ChevronRightIcon, ChevronLeftIcon } from '@/components/ui/icons'
 
 const router = useRouter()
 const { success, error, warning } = useToast()
 
 // Step configuration
 const steps = [
-  { id: 'location', label: 'Chọn địa điểm', description: 'Tỉnh/Thành phố, năm học, cấp học', icon: MapPinIcon },
-  { id: 'school', label: 'Chọn trường', description: 'Trường nguyện vọng 1', icon: BuildingOfficeIcon },
-  { id: 'student', label: 'Thông tin HS', description: 'Họ tên, CCCD, ngày sinh, giới tính', icon: UserIcon },
-  { id: 'parent', label: 'Phụ huynh', description: 'Thông tin liên hệ, giấy tờ đính kèm', icon: UsersIcon }
+  { id: 'location', label: 'Chọn địa điểm', description: 'Tỉnh/Thành phố, năm học, cấp học', icon: 'MapPinIcon' },
+  { id: 'school', label: 'Chọn trường', description: 'Trường nguyện vọng 1', icon: 'BuildingOfficeIcon' },
+  { id: 'student', label: 'Thông tin HS', description: 'Họ tên, CCCD, ngày sinh, giới tính', icon: 'UserIcon' },
+  { id: 'parent', label: 'Phụ huynh', description: 'Thông tin liên hệ, giấy tờ đính kèm', icon: 'UsersIcon' }
 ]
 
 const currentStep = ref('location')
@@ -243,7 +243,7 @@ const getDocumentIcon = (type: string) => {
 
       <!-- Form Steps -->
       <div v-else class="admission__form-container">
-        <Card variant="elevated" padding="xl" class="admission__card">
+        <Card variant="elevated" padding="lg" class="admission__card">
           <!-- Step 1: Location -->
           <div v-if="currentStep === 'location'" class="admission__step-content" key="location">
             <header class="admission__step-header">
@@ -354,8 +354,8 @@ const getDocumentIcon = (type: string) => {
                   :error="errors.fullName"
                   required
                   autocomplete="name"
-                  max-length="100"
-                  counter
+                  :maxlength="100"
+                  :counter="100"
                 >
                   <template #icon>
                     <UserIcon class="icon" aria-hidden="true" />
@@ -369,8 +369,8 @@ const getDocumentIcon = (type: string) => {
                   :error="errors.studentCode"
                   required
                   autocomplete="off"
-                  max-length="20"
-                  counter
+                  :maxlength="20"
+                  :counter="20"
                 >
                   <template #icon>
                     <BadgeCheckIcon class="icon" aria-hidden="true" />
@@ -429,8 +429,8 @@ const getDocumentIcon = (type: string) => {
                   :error="errors.parentName"
                   required
                   autocomplete="name"
-                  max-length="100"
-                  counter
+                  :maxlength="100"
+                  :counter="100"
                 >
                   <template #icon>
                     <UserIcon class="icon" aria-hidden="true" />
@@ -445,8 +445,8 @@ const getDocumentIcon = (type: string) => {
                   :error="errors.parentPhone"
                   required
                   autocomplete="tel"
-                  max-length="11"
-                  counter
+                  :maxlength="11"
+                  :counter="11"
                 >
                   <template #icon>
                     <PhoneIcon class="icon" aria-hidden="true" />
@@ -460,8 +460,8 @@ const getDocumentIcon = (type: string) => {
                 hint="Giấy khai sinh, Học bạ/Chứng nhận tốt nghiệp, CCCD, Ảnh 3x4... (PDF, JPG, PNG - tối đa 5MB/file)"
                 accept=".pdf,.jpg,.jpeg,.png"
                 multiple
-                max-files="10"
-                max-size="5242880"
+                :max-files="10"
+                :max-size="5242880"
                 class="admission__file-upload"
               />
 

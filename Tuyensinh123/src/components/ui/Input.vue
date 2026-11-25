@@ -4,12 +4,13 @@ import { XIcon, AlertCircleIcon, EyeIcon, EyeOffIcon } from '@/components/ui/ico
 
 interface Props {
   modelValue: string
-  type?: 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search'
+  type?: 'text' | 'email' | 'password' | 'number' | 'tel' | 'url' | 'search' | 'date'
   label?: string
   placeholder?: string
   error?: string
   hint?: string
   counter?: number
+  maxlength?: number
   disabled?: boolean
   readonly?: boolean
   required?: boolean
@@ -30,6 +31,7 @@ const props = withDefaults(defineProps<Props>(), {
   error: undefined,
   hint: undefined,
   counter: undefined,
+  maxlength: undefined,
   disabled: false,
   readonly: false,
   required: false,
@@ -175,6 +177,7 @@ const handleIconTrailingClick = (event: MouseEvent) => {
         :aria-describedby="describedByIds"
         :aria-label="props.label"
         :name="props.name"
+        :maxlength="props.maxlength"
         class="input__field"
         @input="handleInput"
         @blur="handleBlur"
@@ -223,20 +226,22 @@ const handleIconTrailingClick = (event: MouseEvent) => {
 </template>
 
 <style scoped>
+/* Taste-aligned input using design tokens */
 .input-wrapper {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
+  gap: var(--s-1-5);
   width: 100%;
 }
 
 .input__label {
-  font-size: var(--text-sm);
+  font-size: 14px;
+  line-height: 20px;
   font-weight: var(--weight-medium);
-  color: var(--color-text-primary);
+  color: var(--ink);
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--s-1);
 }
 
 .input__required {
@@ -247,28 +252,28 @@ const handleIconTrailingClick = (event: MouseEvent) => {
   position: relative;
   display: flex;
   align-items: center;
-  background: var(--color-bg-secondary);
-  border: 1.5px solid var(--color-border-primary);
-  border-radius: var(--radius-lg);
-  transition: all var(--duration-fast);
+  background: var(--cx-panel);
+  border: 1.5px solid var(--cx-line);
+  border-radius: var(--r-lg);
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
 .input__container:hover:not(.input__container--disabled):not(.input__container--readonly) {
-  border-color: var(--color-border-secondary);
+  border-color: var(--cx-line-2);
 }
 
 .input__container--focused {
-  border-color: var(--color-border-focus);
-  box-shadow: 0 0 0 3px var(--color-brand-200);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 25%, transparent);
 }
 
 .input__container--error {
   border-color: var(--color-border-error);
-  box-shadow: 0 0 0 3px var(--color-error-200);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-error-500) 15%, transparent);
 }
 
 .input__container--disabled {
-  background: var(--color-neutral-100);
+  background: var(--cx-soft);
   cursor: not-allowed;
   opacity: 0.6;
 }
@@ -279,7 +284,7 @@ const handleIconTrailingClick = (event: MouseEvent) => {
   justify-content: center;
   width: 40px;
   height: 40px;
-  color: var(--color-text-tertiary);
+  color: var(--muted);
   flex-shrink: 0;
   pointer-events: none;
 }
@@ -290,13 +295,13 @@ const handleIconTrailingClick = (event: MouseEvent) => {
 }
 
 .input__icon--leading {
-  border-right: 1px solid var(--color-border-primary);
-  margin-right: var(--space-2);
+  border-right: 1px solid var(--cx-line);
+  margin-right: var(--s-2);
 }
 
 .input__icon--trailing {
-  border-left: 1px solid var(--color-border-primary);
-  margin-left: var(--space-2);
+  border-left: 1px solid var(--cx-line);
+  margin-left: var(--s-2);
 }
 
 .input__icon--button {
@@ -304,49 +309,50 @@ const handleIconTrailingClick = (event: MouseEvent) => {
   border: none;
   cursor: pointer;
   padding: 0;
-  color: var(--color-text-tertiary);
-  transition: color var(--duration-fast);
+  color: var(--muted);
+  transition: color var(--duration-fast) var(--ease-out);
 }
 
 .input__icon--button:hover {
-  color: var(--color-text-secondary);
+  color: var(--accent);
 }
 
 .input__icon--button:focus-visible {
   outline: none;
-  color: var(--color-brand-600);
-  background: var(--color-brand-50);
-  border-radius: var(--radius-md);
+  color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 10%, var(--bg));
+  border-radius: var(--r-md);
 }
 
 .input__clear {
   width: 32px;
   height: 32px;
-  margin: var(--space-1);
+  margin: var(--s-1);
   border-left: none;
-  color: var(--color-text-tertiary);
+  color: var(--muted);
 }
 
 .input__clear:hover {
   color: var(--color-error-500);
-  background: var(--color-error-50);
+  background: color-mix(in oklab, var(--color-error-500) 10%, var(--bg));
 }
 
 .input__field {
   flex: 1;
   min-width: 0;
-  padding: var(--space-3) var(--space-1);
-  font-size: var(--text-base);
-  line-height: var(--leading-normal);
-  color: var(--color-text-primary);
+  padding: var(--s-3) var(--s-1);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
   background: transparent;
   border: none;
   outline: none;
   width: 100%;
+  font-family: var(--font-text);
 }
 
 .input__field::placeholder {
-  color: var(--color-text-tertiary);
+  color: var(--muted);
 }
 
 .input__field:disabled {
@@ -357,16 +363,16 @@ const handleIconTrailingClick = (event: MouseEvent) => {
 .input__field:-webkit-autofill,
 .input__field:-webkit-autofill:hover,
 .input__field:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px var(--color-bg-secondary) inset !important;
-  box-shadow: 0 0 0 1000px var(--color-bg-secondary) inset !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--cx-panel) inset !important;
+  box-shadow: 0 0 0 1000px var(--cx-panel) inset !important;
 }
 
 .input__message {
   display: flex;
   align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--text-sm);
-  padding: 0 var(--space-1);
+  gap: var(--s-1-5);
+  font-size: var(--t-small);
+  padding: 0 var(--s-1);
 }
 
 .input__message .icon {
@@ -384,15 +390,15 @@ const handleIconTrailingClick = (event: MouseEvent) => {
 }
 
 .input__message--hint {
-  color: var(--color-text-tertiary);
+  color: var(--muted);
 }
 
 .input__counter {
   display: flex;
   justify-content: flex-end;
-  font-size: var(--text-xs);
-  color: var(--color-text-tertiary);
-  padding: 0 var(--space-1);
+  font-size: var(--t-label);
+  color: var(--muted);
+  padding: 0 var(--s-1);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -406,9 +412,42 @@ const handleIconTrailingClick = (event: MouseEvent) => {
   font-weight: var(--weight-semibold);
 }
 
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .input__container,
+  .input__icon--button,
+  .input__clear {
+    transition: none !important;
+  }
+}
+
+/* Forced colors mode */
+@media (forced-colors: active) {
+  .input__container {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+  .input__container--focused {
+    box-shadow: 0 0 0 3px Highlight;
+  }
+  .input__field {
+    color: CanvasText;
+  }
+  .input__field::placeholder {
+    color: GrayText;
+  }
+  .input__icon {
+    color: GrayText;
+  }
+  .input__icon--button:hover,
+  .input__icon--button:focus-visible {
+    color: Highlight;
+  }
+}
+
 /* Responsive */
 @media (max-width: 480px) {
   .input__icon { width: 36px; height: 36px; }
-  .input__field { padding: var(--space-2-5) var(--space-1); }
+  .input__field { padding: var(--s-2-5) var(--s-1); }
 }
 </style>

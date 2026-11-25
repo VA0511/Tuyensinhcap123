@@ -1,4 +1,6 @@
 // Navigation Types
+import type { Component } from 'vue'
+
 export interface NavItem {
   id: string
   label: string
@@ -8,6 +10,8 @@ export interface NavItem {
   children?: NavItem[]
   disabled?: boolean
   expanded?: boolean
+  exactActiveClass?: string
+  active?: boolean
 }
 
 export interface NavGroup {

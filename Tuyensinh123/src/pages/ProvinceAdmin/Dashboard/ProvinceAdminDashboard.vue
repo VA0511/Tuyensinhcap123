@@ -1,7 +1,5 @@
 <template>
-  <div class="province-admin-layout">
-    <SidebarProvinceAd />
-    <main class="province-admin-main">
+  <PageLayout :title="pageTitle" :subtitle="pageDescription">
       <header class="page-header">
         <div>
           <p class="eyebrow">Khu vực quản trị Sở GD&ĐT</p>
@@ -152,14 +150,93 @@
           </router-link>
         </div>
       </section>
-    </main>
-  </div>
+
+      <section v-else class="province-work-page">
+        <div v-if="route.name === 'province-admin-exams'" class="province-card">
+          <div class="province-toolbar">
+            <div class="province-search"><input v-model="examSearch" type="search" placeholder="Tìm tên hoặc mã kỳ thi" aria-label="Tìm kỳ thi" /></div>
+            <div class="province-filter">
+              <select v-model="examStatus" aria-label="Lọc trạng thái kỳ thi"><option value="">Tất cả trạng thái</option><option value="Đang mở">Đang mở</option><option value="Sắp mở">Sắp mở</option><option value="Đã đóng">Đã đóng</option></select>
+              <button type="button" class="province-primary" @click="createExam">Tạo kỳ thi</button>
+            </div>
+          </div>
+          <div class="province-stats">
+            <div><span>Kỳ thi</span><strong>{{ exams.length }}</strong></div><div><span>Tổng chỉ tiêu</span><strong>15.000</strong></div><div><span>Đang đăng ký</span><strong>1.247</strong></div>
+          </div>
+          <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã kỳ thi</th><th>Tên kỳ thi</th><th>Ngày thi</th><th>Chỉ tiêu</th><th>Đăng ký</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+            <tr v-for="exam in filteredExams" :key="exam.id"><td><code>{{ exam.id }}</code></td><td>{{ exam.name }}</td><td>{{ exam.date }}</td><td>{{ exam.quota }}</td><td>{{ exam.registered }}</td><td><span :class="['province-badge', exam.statusClass]">{{ exam.status }}</span></td><td><div class="province-actions"><button type="button" @click="toggleExam(exam)">{{ exam.status === 'Đang mở' ? 'Đóng kỳ thi' : 'Mở kỳ thi' }}</button><button type="button" @click="editExam(exam)">Sửa</button></div></td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="route.name === 'province-admin-applications'" class="province-card">
+          <div class="province-toolbar">
+            <div class="province-search"><input v-model="applicationSearch" type="search" placeholder="Tìm mã hồ sơ, học sinh hoặc trường" aria-label="Tìm hồ sơ" /></div>
+            <div class="province-filter">
+              <select v-model="applicationStatus" aria-label="Lọc trạng thái hồ sơ"><option value="">Tất cả trạng thái</option><option value="Chờ duyệt">Chờ duyệt</option><option value="Đã duyệt">Đã duyệt</option><option value="Cần bổ sung">Cần bổ sung</option><option value="Từ chối">Từ chối</option></select>
+              <button type="button" class="province-primary" @click="exportApplications">Xuất danh sách</button>
+            </div>
+          </div>
+          <div class="province-stats">
+            <div><span>Tổng hồ sơ</span><strong>{{ provinceApplications.length }}</strong></div><div><span>Chờ duyệt</span><strong>{{ provinceApplications.filter(a => a.status === 'Chờ duyệt').length }}</strong></div><div><span>Đã duyệt</span><strong>{{ provinceApplications.filter(a => a.status === 'Đã duyệt').length }}</strong></div>
+          </div>
+          <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã hồ sơ</th><th>Học sinh</th><th>Trường</th><th>Huyện/Phòng</th><th>Ngày nộp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+            <tr v-for="application in filteredApplications" :key="application.id"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button><button type="button" :disabled="application.status === 'Đã duyệt'" @click="approveProvinceApplication(application)">Duyệt</button></div></td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="route.name === 'province-admin-accounts'" class="province-card">
+          <div class="province-toolbar">
+            <div class="province-search"><input v-model="accountSearch" type="search" placeholder="Tìm tên, email hoặc vai trò" aria-label="Tìm tài khoản" /></div>
+            <div class="province-filter">
+              <select v-model="accountRole" aria-label="Lọc vai trò"><option value="">Tất cả vai trò</option><option value="Admin sở">Admin sở</option><option value="Admin phòng">Admin phòng</option><option value="Admin trường">Admin trường</option></select>
+              <button type="button" class="province-primary" @click="createAccount">Thêm tài khoản</button>
+            </div>
+          </div>
+          <div class="province-stats">
+            <div><span>Tài khoản</span><strong>{{ accounts.length }}</strong></div><div><span>Đang hoạt động</span><strong>{{ accounts.filter(a => a.status === 'Hoạt động').length }}</strong></div><div><span>Đã khóa</span><strong>{{ accounts.filter(a => a.status === 'Đã khóa').length }}</strong></div>
+          </div>
+          <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã tài khoản</th><th>Họ và tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+            <tr v-for="account in filteredAccounts" :key="account.id"><td><code>{{ account.id }}</code></td><td>{{ account.name }}</td><td>{{ account.email }}</td><td>{{ account.role }}</td><td><span :class="['province-badge', account.statusClass]">{{ account.status }}</span></td><td><div class="province-actions"><button type="button" @click="toggleAccount(account)">{{ account.status === 'Hoạt động' ? 'Khóa' : 'Mở khóa' }}</button><button type="button" @click="editAccount(account)">Sửa</button></div></td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="route.name === 'province-admin-reports'" class="province-card">
+          <div class="province-toolbar">
+            <div class="province-search"><input v-model="provinceReportSearch" type="search" placeholder="Tìm tên báo cáo" aria-label="Tìm báo cáo" /></div>
+            <div class="province-filter">
+              <select v-model="provinceReportPeriod" aria-label="Chọn kỳ báo cáo"><option value="">Tất cả kỳ</option><option value="Tháng 5/2026">Tháng 5/2026</option><option value="Năm 2026">Năm 2026</option></select>
+              <button type="button" class="province-primary" @click="createProvinceReport">Tạo báo cáo</button>
+            </div>
+          </div>
+          <div class="province-stats">
+            <div><span>Tổng báo cáo</span><strong>{{ provinceReports.length }}</strong></div><div><span>Đã xuất</span><strong>{{ provinceReports.filter(r => r.status === 'Đã xuất').length }}</strong></div><div><span>Đang xử lý</span><strong>{{ provinceReports.filter(r => r.status === 'Đang xử lý').length }}</strong></div>
+          </div>
+          <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã báo cáo</th><th>Tên báo cáo</th><th>Kỳ dữ liệu</th><th>Ngày tạo</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+            <tr v-for="report in filteredProvinceReports" :key="report.id"><td><code>{{ report.id }}</code></td><td>{{ report.title }}</td><td>{{ report.period }}</td><td>{{ report.created }}</td><td><span :class="['province-badge', report.statusClass]">{{ report.status }}</span></td><td><div class="province-actions"><button type="button" @click="previewProvinceReport(report)">Xem</button><button type="button" @click="exportProvinceReport(report)">Xuất CSV</button></div></td></tr>
+          </tbody></table></div>
+        </div>
+
+        <div v-else-if="route.name === 'province-admin-settings'" class="province-settings-card">
+          <div class="province-settings-header"><h2>Cấu hình hệ thống tuyển sinh</h2><p>Thiết lập thông tin tỉnh và quy tắc tuyển sinh.</p></div>
+          <div class="province-settings-grid">
+            <label>Tên tỉnh/thành<input v-model="provinceSettings.name" type="text" /></label>
+            <label>Mã đơn vị<input v-model="provinceSettings.code" type="text" /></label>
+            <label>Email hỗ trợ<input v-model="provinceSettings.email" type="email" /></label>
+            <label>Hotline<input v-model="provinceSettings.hotline" type="tel" /></label>
+            <label>Năm học<input v-model="provinceSettings.schoolYear" type="text" /></label>
+            <label>Hạn nộp hồ sơ<input v-model="provinceSettings.deadline" type="date" /></label>
+          </div>
+          <fieldset class="province-options"><legend>Quy tắc hệ thống</legend><label><input v-model="provinceSettings.allowSupplement" type="checkbox" /> Cho phép bổ sung hồ sơ sau nộp</label><label><input v-model="provinceSettings.requireReview" type="checkbox" /> Yêu cầu rà soát cấp sở trước công bố</label><label><input v-model="provinceSettings.autoNotify" type="checkbox" /> Tự động gửi thông báo thay đổi trạng thái</label></fieldset>
+          <div class="province-settings-actions"><button type="button" class="province-secondary" @click="resetProvinceSettings">Khôi phục</button><button type="button" class="province-primary" @click="saveProvinceSettings">Lưu cài đặt</button></div>
+        </div>
+      </section>
+  </PageLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import SidebarProvinceAd from '@/components/Sidebar/SidebarProvinceAd.vue'
+import PageLayout from '@/components/layout/PageLayout.vue'
 
 const route = useRoute()
 
@@ -182,9 +259,299 @@ const segment1 = computed(() => `${(28/84) * 314} 314`)
 const segment2 = computed(() => `${(22/84) * 314} 314`)
 const segment3 = computed(() => `${(24/84) * 314} 314`)
 const segment4 = computed(() => `${(10/84) * 314} 314`)
+
+const examSearch = ref('')
+const examStatus = ref('')
+const exams = ref([
+  { id: 'KT-2026-01', name: 'Thi tuyển sinh lớp 10', date: '10/06/2026', quota: 15000, registered: 1247, status: 'Đang mở', statusClass: 'open' },
+  { id: 'KT-2026-02', name: 'Thi tuyển sinh chuyên', date: '15/06/2026', quota: 2400, registered: 532, status: 'Sắp mở', statusClass: 'submitted' },
+  { id: 'KT-2026-03', name: 'Xét tuyển bổ sung', date: '15/07/2026', quota: 800, registered: 0, status: 'Đã đóng', statusClass: 'full' }
+])
+const filteredExams = computed(() => exams.value.filter(exam =>
+  (!examStatus.value || exam.status === examStatus.value) &&
+  (!examSearch.value || `${exam.id} ${exam.name}`.toLowerCase().includes(examSearch.value.toLowerCase()))
+))
+
+const applicationSearch = ref('')
+const applicationStatus = ref('')
+const provinceApplications = ref([
+  { id: 'HS-2026-045', student: 'Nguyễn Văn X', school: 'THPT Chuyên A', department: 'Phòng GD&ĐT Quận 1', date: '24/05/2026', status: 'Chờ duyệt', statusClass: 'submitted' },
+  { id: 'HS-2026-052', student: 'Trần Thị Y', school: 'THPT B', department: 'Phòng GD&ĐT Quận 2', date: '24/05/2026', status: 'Đã duyệt', statusClass: 'open' },
+  { id: 'HS-2026-067', student: 'Lê Văn Z', school: 'THCS C', department: 'Huyện Gia Lâm', date: '23/05/2026', status: 'Cần bổ sung', statusClass: 'supplement' }
+])
+const filteredApplications = computed(() => provinceApplications.value.filter(application =>
+  (!applicationStatus.value || application.status === applicationStatus.value) &&
+  (!applicationSearch.value || `${application.id} ${application.student} ${application.school} ${application.department}`.toLowerCase().includes(applicationSearch.value.toLowerCase()))
+))
+
+const accountSearch = ref('')
+const accountRole = ref('')
+const accounts = ref([
+  { id: 'TK-001', name: 'Nguyễn Minh Hà', email: 'ha@example.com', role: 'Admin sở', status: 'Hoạt động', statusClass: 'open' },
+  { id: 'TK-002', name: 'Trần Quốc Anh', email: 'anh@example.com', role: 'Admin phòng', status: 'Hoạt động', statusClass: 'open' },
+  { id: 'TK-003', name: 'Lê Thu Trang', email: 'trang@example.com', role: 'Admin trường', status: 'Đã khóa', statusClass: 'full' }
+])
+const filteredAccounts = computed(() => accounts.value.filter(account =>
+  (!accountRole.value || account.role === accountRole.value) &&
+  (!accountSearch.value || `${account.id} ${account.name} ${account.email} ${account.role}`.toLowerCase().includes(accountSearch.value.toLowerCase()))
+))
+
+const provinceReportSearch = ref('')
+const provinceReportPeriod = ref('')
+const provinceReports = ref([
+  { id: 'BC-001', title: 'Tổng hợp tuyển sinh toàn tỉnh', period: 'Tháng 5/2026', created: '25/05/2026', status: 'Đã xuất', statusClass: 'open' },
+  { id: 'BC-002', title: 'Phân bổ chỉ tiêu theo khu vực', period: 'Năm 2026', created: '24/05/2026', status: 'Đang xử lý', statusClass: 'submitted' }
+])
+const filteredProvinceReports = computed(() => provinceReports.value.filter(report =>
+  (!provinceReportPeriod.value || report.period === provinceReportPeriod.value) &&
+  (!provinceReportSearch.value || `${report.id} ${report.title}`.toLowerCase().includes(provinceReportSearch.value.toLowerCase()))
+))
+
+const provinceSettings = ref({
+  name: 'Tỉnh/Thành phố',
+  code: 'SO-GD-001',
+  email: 'tuyensinh@example.com',
+  hotline: '1800-1234',
+  schoolYear: '2026-2027',
+  deadline: '2026-07-10',
+  allowSupplement: true,
+  requireReview: true,
+  autoNotify: true
+})
+const defaultProvinceSettings = { ...provinceSettings.value }
+
+const createExam = () => {
+  const next = exams.value.length + 1
+  exams.value.unshift({ id: `KT-2026-${String(next).padStart(2, '0')}`, name: 'Kỳ thi tuyển sinh mới', date: '01/08/2026', quota: 0, registered: 0, status: 'Sắp mở', statusClass: 'submitted' })
+}
+const toggleExam = (exam: (typeof exams.value)[number]) => {
+  exam.status = exam.status === 'Đang mở' ? 'Đã đóng' : 'Đang mở'
+  exam.statusClass = exam.status === 'Đang mở' ? 'open' : 'full'
+}
+const editExam = (exam: (typeof exams.value)[number]) => {
+  const value = window.prompt(`Chỉnh sửa chỉ tiêu cho ${exam.name}`, String(exam.quota))
+  if (value === null) return
+  const quota = Number(value)
+  if (Number.isFinite(quota) && quota >= 0) exam.quota = quota
+}
+const exportApplications = () => {
+  exportCsv('ho-so-toan-tinh.csv', ['Mã hồ sơ', 'Học sinh', 'Trường', 'Đơn vị', 'Ngày nộp', 'Trạng thái'], provinceApplications.value.map(a => [a.id, a.student, a.school, a.department, a.date, a.status]))
+}
+const viewProvinceApplication = (application: (typeof provinceApplications.value)[number]) => alert(`Xem hồ sơ ${application.id}: ${application.student}`)
+const approveProvinceApplication = (application: (typeof provinceApplications.value)[number]) => {
+  application.status = 'Đã duyệt'
+  application.statusClass = 'open'
+}
+const createAccount = () => {
+  accounts.value.unshift({ id: `TK-${String(accounts.value.length + 1).padStart(3, '0')}`, name: 'Tài khoản mới', email: 'new@example.com', role: 'Admin trường', status: 'Hoạt động', statusClass: 'open' })
+}
+const toggleAccount = (account: (typeof accounts.value)[number]) => {
+  account.status = account.status === 'Hoạt động' ? 'Đã khóa' : 'Hoạt động'
+  account.statusClass = account.status === 'Hoạt động' ? 'open' : 'full'
+}
+const editAccount = (account: (typeof accounts.value)[number]) => {
+  const value = window.prompt(`Chỉnh sửa tên tài khoản ${account.id}`, account.name)
+  if (value?.trim()) account.name = value.trim()
+}
+const createProvinceReport = () => {
+  provinceReports.value.unshift({ id: `BC-${String(provinceReports.value.length + 1).padStart(3, '0')}`, title: 'Báo cáo tuyển sinh mới', period: provinceReportPeriod.value || 'Năm 2026', created: '25/05/2026', status: 'Đang xử lý', statusClass: 'submitted' })
+}
+const previewProvinceReport = (report: (typeof provinceReports.value)[number]) => alert(`Xem báo cáo ${report.id}: ${report.title}`)
+const exportProvinceReport = (report: (typeof provinceReports.value)[number]) => exportCsv(`${report.id}.csv`, ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'], [[report.id, report.title, report.period, report.created, report.status]])
+const saveProvinceSettings = () => alert('Đã lưu cài đặt hệ thống tuyển sinh')
+const resetProvinceSettings = () => { provinceSettings.value = { ...defaultProvinceSettings } }
+
+const exportCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
+  const csv = [headers, ...rows].map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
 </script>
 
 <style scoped>
+.province-work-page { width: 100%; }
+.province-card,
+.province-settings-card {
+  overflow: hidden;
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-secondary);
+  box-shadow: var(--shadow-sm);
+  text-align: left;
+}
+.province-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 76px;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--color-border-primary);
+}
+.province-search { width: min(420px, 100%); }
+.province-search input {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.province-filter,
+.province-actions,
+.province-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.province-filter select {
+  width: 180px;
+  height: 44px;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.province-primary,
+.province-secondary,
+.province-actions button {
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.province-primary {
+  border: 1px solid var(--color-brand-600);
+  background: var(--color-brand-600);
+  color: white;
+}
+.province-secondary {
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
+}
+.province-actions button {
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border-primary);
+  background: var(--color-bg-secondary);
+  color: var(--color-brand-700);
+}
+.province-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+.province-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border-primary);
+}
+.province-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-secondary);
+  text-align: left;
+}
+.province-stats span { font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
+.province-stats strong { font-size: 20px; line-height: 28px; color: var(--color-text-primary); }
+.province-table-wrap { width: 100%; overflow-x: auto; }
+.province-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.province-table th,
+.province-table td {
+  height: 52px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--color-border-primary);
+  text-align: left;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.province-table th {
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.province-table tbody tr:hover { background: var(--color-bg-tertiary); }
+.province-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  background: var(--color-brand-100);
+  color: var(--color-brand-700);
+}
+.province-badge.open { background: var(--color-success-100); color: var(--color-success-700); }
+.province-badge.full { background: var(--color-error-100); color: var(--color-error-700); }
+.province-badge.submitted { background: var(--color-warning-100); color: var(--color-warning-700); }
+.province-badge.supplement { background: var(--color-info-100); color: var(--color-info-700); }
+.province-settings-card { padding: var(--space-6); }
+.province-settings-header h2 { margin: 0; font-size: 20px; line-height: 28px; text-align: left; }
+.province-settings-header p { margin: 6px 0 var(--space-5); font-size: 14px; color: var(--color-text-secondary); text-align: left; }
+.province-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.province-settings-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: var(--weight-semibold);
+  text-align: left;
+}
+.province-settings-grid input { width: 100%; height: 44px; min-height: 44px; text-align: left; }
+.province-options {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-5) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+}
+.province-options legend { padding: 0 6px; font-size: 14px; font-weight: var(--weight-semibold); }
+.province-options label { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 14px; line-height: 20px; text-align: left; }
+.province-options input[type='checkbox'] { width: 16px; min-height: 16px; height: 16px; margin: 0; padding: 0; }
+.province-settings-actions { justify-content: flex-end; }
+@media (max-width: 768px) {
+  .province-toolbar { align-items: stretch; flex-direction: column; }
+  .province-search { width: 100%; }
+  .province-filter { display: grid; width: 100%; }
+  .province-filter select { width: 100%; }
+  .province-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .province-settings-grid { grid-template-columns: 1fr; }
+  .province-settings-actions { align-items: stretch; flex-direction: column-reverse; }
+  .province-settings-actions button { width: 100%; }
+}
+@media (max-width: 480px) {
+  .province-stats { grid-template-columns: 1fr; }
+}
 .province-admin-layout {
   min-height: 100vh;
   display: flex;
@@ -223,8 +590,9 @@ h3,
 }
 
 h1 {
-  font-size: clamp(1.8rem, 3vw, 2.8rem);
-  letter-spacing: -0.03em;
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
 }
 
 .page-description {

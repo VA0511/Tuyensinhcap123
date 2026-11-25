@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import type { Component } from 'vue'
 import { ChevronLeftIcon, ChevronRightIcon, UserCircleIcon, LogoutIcon } from '@/components/ui/icons'
+import Avatar from '@/components/ui/Avatar.vue'
 import type { NavItem } from '@/types/navigation'
 
 interface Props {
@@ -28,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const route = useRoute()
 const isMobile = ref(false)
 const localCollapsed = ref(props.collapsed)
 
@@ -54,14 +57,22 @@ const handleLogout = () => {
   emit('update:modelValue', false)
 }
 
-const getIconComponent = (iconName: string) => {
+const getIconComponent = (iconName: string | Component | undefined) => {
   return iconName
 }
 
 const getLinkClasses = (item: NavItem) => {
   let cls = 'sidebar__link'
-  if (item.exactActiveClass || item.active) cls += ' sidebar__link--active'
+  if (route.path === item.to || (item.to && item.to !== '/' && route.path.startsWith(item.to))) {
+    cls += ' sidebar__link--active'
+  } else if (item.exactActiveClass || item.active) {
+    cls += ' sidebar__link--active'
+  }
   return cls
+}
+
+const getItemTo = (item: NavItem) => {
+  return item.to || '#'
 }
 
 const sidebarAriaHidden = computed(() => {
@@ -121,7 +132,7 @@ watch(() => props.collapsed, (val) => {
       <ul class="sidebar__list" role="list">
         <li v-for="item in navigation" :key="item.id" class="sidebar__item">
           <router-link
-            :to="item.to"
+            :to="getItemTo(item)"
             :class="getLinkClasses(item)"
             @click="handleItemClick(item)"
             :aria-current="item.exactActiveClass ? 'page' : undefined"
@@ -137,7 +148,7 @@ watch(() => props.collapsed, (val) => {
     <div class="sidebar__footer">
       <div class="sidebar__user" v-show="!localCollapsed">
         <Avatar
-          :src="user.avatar"
+          :src="user.avatar || undefined"
           :name="user.name"
           size="md"
           class="sidebar__avatar"

@@ -1,7 +1,5 @@
 <template>
-  <div class="department-admin-layout">
-    <SidebarDepartmentAd />
-    <main class="department-admin-main">
+  <PageLayout title="Hồ sơ học sinh" subtitle="Kiểm tra và xử lý hồ sơ tuyển sinh trong phạm vi quản lý">
       <header class="page-header">
         <div>
           <p class="eyebrow">Khu vực quản trị Phòng GD&ĐT</p>
@@ -80,13 +78,12 @@
           <button class="page-btn" :disabled="currentPage === totalPages" @click="currentPage++">Sau</button>
         </div>
       </section>
-    </main>
-  </div>
+  </PageLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import SidebarDepartmentAd from '@/components/Sidebar/SidebarDepartmentAd.vue'
+import PageLayout from '@/components/layout/PageLayout.vue'
 
 interface Application {
   id: string

@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, h, Teleport, Transition } from 'vue'
+
+interface Application {
+  id: string
+  date: string
+  province: string
+  school: string
+  wish: number
+  status: string
+  statusText: string
+}
 import { useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
@@ -8,7 +18,8 @@ import Badge from '@/components/ui/Badge.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import Table from '@/components/ui/Table.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
-import { HomeIcon, DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, ArrowRightIcon, CalendarIcon, MapPinIcon, GraduationCapIcon } from '@/components/ui/icons'
+import Alert from '@/components/ui/Alert.vue'
+import { HomeIcon, DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, ArrowRightIcon, CalendarIcon, MapPinIcon, GraduationCapIcon, XIcon, EyeIcon, MessageSquareIcon, UserIcon, DownloadIcon, PhoneIcon, MailIcon, InfoIcon, AlertTriangleIcon, BellIcon } from '@/components/ui/icons'
 import { useToast } from '@/composables/useToast'
 
 const router = useRouter()
@@ -18,7 +29,7 @@ const { success, info } = useToast()
 const studentProfile = ref({
   name: 'NGUYỄN VĂN A',
   code: 'HS12345',
-  avatar: null,
+  avatar: undefined,
   class: '12A1',
   school: 'THPT Chuyên Phan Bội Châu',
   province: 'Nghệ An'
@@ -53,7 +64,7 @@ const announcements = ref([
 
 const loading = ref(false)
 const searchQuery = ref('')
-const selectedApplication = ref(null)
+const selectedApplication = ref<Application | null>(null)
 
 const statusConfig: Record<string, { variant: 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand'; label: string }> = {
   approved: { variant: 'success', label: 'Đã duyệt' },
@@ -64,8 +75,68 @@ const statusConfig: Record<string, { variant: 'default' | 'success' | 'warning' 
 
 const navigateToAdmission = () => router.push('/student/admission')
 const navigateToResult = () => router.push('/student/result')
-const viewApplication = (app: any) => { selectedApplication.value = app }
+const viewApplication = (app: Application) => { selectedApplication.value = app }
 const closeModal = () => { selectedApplication.value = null }
+
+const applicationColumns = [
+  { key: 'id', header: 'Mã hồ sơ', width: '120px' },
+  { key: 'date', header: 'Ngày nộp', width: '110px' },
+  { key: 'province', header: 'Tỉnh/TP', width: '100px' },
+  { key: 'school', header: 'Trường (NV)', minWidth: '200px' },
+  { key: 'wish', header: 'NV', width: '60px', align: 'center' as const },
+  { key: 'status', header: 'Trạng thái', width: '130px' },
+  { key: 'actions', header: '', width: '80px', align: 'center' as const }
+]
+
+const filteredApplications = computed(() => {
+  if (!searchQuery.value) return applications.value
+  const q = searchQuery.value.toLowerCase()
+  return applications.value.filter(app =>
+    app.id.toLowerCase().includes(q) ||
+    app.school.toLowerCase().includes(q) ||
+    app.province.toLowerCase().includes(q)
+  )
+})
+
+const quickActions = [
+  { id: 'new-admission', label: 'Đăng ký tuyển sinh mới', variant: 'primary' as const, icon: DocumentPlusIcon, onClick: navigateToAdmission },
+  { id: 'view-result', label: 'Tra cứu kết quả', variant: 'outline' as const, icon: MagnifyingGlassIcon, onClick: navigateToResult },
+  { id: 'edit-profile', label: 'Cập nhật hồ sơ', variant: 'ghost' as const, icon: UserIcon, onClick: () => router.push('/student/profile') },
+  { id: 'download', label: 'Tải thông báo nhập học', variant: 'ghost' as const, icon: DownloadIcon, onClick: () => success('Tải xuống', 'Đang chuẩn bị file...') }
+]
+
+const getAnnouncementIcon = (type: string) => {
+  const icons = { primary: 'GraduationCapIcon', info: 'InfoIcon', warning: 'AlertTriangleIcon', success: 'ShieldCheckIcon' }
+  return icons[type as keyof typeof icons] || 'BellIcon'
+}
+
+const formatDate = (dateStr: string) => {
+  const [d, m, y] = dateStr.split('/')
+  return `${y}-${m}-${d}`
+}
+
+const formatDisplayDate = (dateStr: string) => {
+  const parts = dateStr.split('/')
+  const d = parts[0] ?? ''
+  const m = parts[1] ?? ''
+  return `${d} thg ${parseInt(m, 10)}`
+}
+
+const isUpcoming = (dateStr: string) => {
+  const today = new Date()
+  const parts = dateStr.split('/').map(Number)
+  const d = parts[0] ?? 0
+  const m = parts[1] ?? 0
+  const y = parts[2] ?? 0
+  const target = new Date(y, m - 1, d)
+  const diff = target.getTime() - today.getTime()
+  return diff > 0 && diff < 7 * 24 * 60 * 60 * 1000 // within 7 days
+}
+
+const contactSupport = (type: string) => {
+  const messages = { phone: 'Đang kết nối hotline...', email: 'Mở ứng dụng email...', chat: 'Mở chat hỗ trợ...' }
+  info('Liên hệ hỗ trợ', messages[type as keyof typeof messages])
+}
 </script>
 
 <template>
@@ -73,7 +144,7 @@ const closeModal = () => { selectedApplication.value = null }
     <template #default>
       <!-- Welcome Hero Card -->
       <section class="dashboard__hero" aria-labelledby="hero-title">
-        <Card variant="gradient" padding="xl" class="dashboard__welcome-card">
+        <Card variant="elevated" padding="lg" class="dashboard__welcome-card">
           <div class="dashboard__welcome-content">
             <div class="dashboard__welcome-avatar">
               <Avatar :src="studentProfile.avatar" :name="studentProfile.name" size="2xl" shape="circle" status="online" />
@@ -129,7 +200,7 @@ const closeModal = () => { selectedApplication.value = null }
               </Button>
             </div>
 
-            <Card variant="default" padding="none">
+            <Card variant="elevated" padding="none">
               <Table
                 :columns="applicationColumns"
                 :data="filteredApplications"
@@ -140,13 +211,13 @@ const closeModal = () => { selectedApplication.value = null }
                 empty-text="Chưa có hồ sơ tuyển sinh nào. Hãy nộp hồ sơ đầu tiên của bạn!"
                 @row-click="viewApplication"
               >
-                <template #status="{ row }">
-                  <Badge :variant="statusConfig[row.status].variant" size="sm" :dot="row.status === 'pending'">
-                    {{ statusConfig[row.status].label }}
-                  </Badge>
-                </template>
                 <template #wish="{ row }">
                   <span class="dashboard__wish-badge">{{ row.wish }}</span>
+                </template>
+                <template #status="{ row }">
+                  <Badge :variant="statusConfig[row.status]?.variant || 'default'" size="sm" :dot="row.status === 'pending'">
+                    {{ statusConfig[row.status]?.label || row.status }}
+                  </Badge>
                 </template>
                 <template #actions="{ row }">
                   <div class="dashboard__table-actions">
@@ -188,7 +259,7 @@ const closeModal = () => { selectedApplication.value = null }
               <h2 id="announcements-title" class="dashboard__section-title">Thông báo mới</h2>
             </div>
 
-            <Card variant="default" padding="none">
+            <Card variant="elevated" padding="none">
               <div class="dashboard__announcements">
                 <div v-for="ann in announcements" :key="ann.id" class="dashboard__announcement" :class="{ 'dashboard__announcement--unread': ann.unread }">
                   <div class="dashboard__announcement-icon" :class="`dashboard__announcement-icon--${ann.type}`">
@@ -271,7 +342,14 @@ const closeModal = () => { selectedApplication.value = null }
                 <div><dt>Mã hồ sơ</dt><dd>{{ selectedApplication.id }}</dd></div>
                 <div><dt>Ngày nộp</dt><dd>{{ selectedApplication.date }}</dd></div>
                 <div><dt>Nguyện vọng</dt><dd>Nguyện vọng {{ selectedApplication.wish }}</dd></div>
-                <div><dt>Trạng thái</dt><dd><Badge :variant="statusConfig[selectedApplication.status].variant">{{ statusConfig[selectedApplication.status].label }}</Badge></dd></div>
+                <div>
+                  <dt>Trạng thái</dt>
+                  <dd>
+                    <Badge :variant="statusConfig[selectedApplication.status]?.variant || 'default'" size="sm">
+                      {{ statusConfig[selectedApplication.status]?.label || selectedApplication.statusText || selectedApplication.status }}
+                    </Badge>
+                  </dd>
+                </div>
               </dl>
             </div>
 
@@ -304,67 +382,6 @@ const closeModal = () => { selectedApplication.value = null }
     </transition>
   </Teleport>
 </template>
-
-<script setup lang="ts">
-import { h, Teleport, Transition } from 'vue'
-import Alert from '@/components/ui/Alert.vue'
-import { XIcon, EyeIcon, MessageSquareIcon } from '@/components/ui/icons'
-
-const applicationColumns = [
-  { key: 'id', header: 'Mã hồ sơ', width: '120px' },
-  { key: 'date', header: 'Ngày nộp', width: '110px' },
-  { key: 'province', header: 'Tỉnh/TP', width: '100px' },
-  { key: 'school', header: 'Trường (NV)', minWidth: '200px' },
-  { key: 'wish', header: 'NV', width: '60px', align: 'center' as const, render: () => '' },
-  { key: 'status', header: 'Trạng thái', width: '130px', render: () => '' },
-  { key: 'actions', header: '', width: '80px', align: 'center' as const, render: () => '' }
-]
-
-const filteredApplications = computed(() => {
-  if (!searchQuery.value) return applications.value
-  const q = searchQuery.value.toLowerCase()
-  return applications.value.filter(app =>
-    app.id.toLowerCase().includes(q) ||
-    app.school.toLowerCase().includes(q) ||
-    app.province.toLowerCase().includes(q)
-  )
-})
-
-const quickActions = [
-  { id: 'new-admission', label: 'Đăng ký tuyển sinh mới', variant: 'primary', icon: DocumentPlusIcon, onClick: navigateToAdmission },
-  { id: 'view-result', label: 'Tra cứu kết quả', variant: 'outline', icon: MagnifyingGlassIcon, onClick: navigateToResult },
-  { id: 'edit-profile', label: 'Cập nhật hồ sơ', variant: 'ghost', icon: UserIcon, onClick: () => router.push('/student/profile') },
-  { id: 'download', label: 'Tải thông báo nhập học', variant: 'ghost', icon: DownloadIcon, onClick: () => showSuccess('Tải xuống', 'Đang chuẩn bị file...') }
-]
-
-const getAnnouncementIcon = (type: string) => {
-  const icons = { primary: 'GraduationCapIcon', info: 'InfoIcon', warning: 'AlertTriangleIcon', success: 'ShieldCheckIcon' }
-  return icons[type as keyof typeof icons] || 'BellIcon'
-}
-
-const formatDate = (dateStr: string) => {
-  const [d, m, y] = dateStr.split('/')
-  return `${y}-${m}-${d}`
-}
-
-const formatDisplayDate = (dateStr: string) => {
-  const [d, m] = dateStr.split('/')
-  return `${d} thg ${parseInt(m)}`
-}
-
-const isUpcoming = (dateStr: string) => {
-  const today = new Date()
-  const [d, m, y] = dateStr.split('/').map(Number)
-  const target = new Date(y, m - 1, d)
-  const diff = target.getTime() - today.getTime()
-  return diff > 0 && diff < 7 * 24 * 60 * 60 * 1000 // within 7 days
-}
-
-const contactSupport = (type: string) => {
-  const messages = { phone: 'Đang kết nối hotline...', email: 'Mở ứng dụng email...', chat: 'Mở chat hỗ trợ...' }
-  info('Liên hệ hỗ trợ', messages[type as keyof typeof messages])
-}
-</script>
 
 <style scoped>
 /* ========================================
@@ -432,19 +449,19 @@ const contactSupport = (type: string) => {
   gap: var(--space-4);
   margin-top: var(--space-4);
   padding-top: var(--space-6);
-  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  border-top: 1px solid var(--color-border-primary);
 }
 
 .dashboard__stat {
   display: flex;
   gap: var(--space-3);
   padding: var(--space-3);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-primary);
   border-radius: var(--radius-xl);
-  backdrop-filter: blur(8px);
   transition: all var(--duration-base) var(--ease-out);
 }
-.dashboard__stat:hover { background: rgba(255, 255, 255, 0.15); transform: translateY(-2px); }
+.dashboard__stat:hover { background: var(--color-bg-tertiary); transform: translateY(-2px); }
 
 .dashboard__stat-icon {
   display: flex;
@@ -462,20 +479,20 @@ const contactSupport = (type: string) => {
   margin: 0;
   font-size: var(--text-xl);
   font-weight: var(--weight-bold);
-  color: var(--color-text-inverse);
+  color: var(--color-text-primary);
   line-height: 1;
 }
 .dashboard__stat-label {
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--color-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 .dashboard__stat-trend {
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--color-text-tertiary);
 }
 
 /* Grid Layout */

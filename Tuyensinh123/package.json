@@ -11,9 +11,10 @@
     "type-check": "vue-tsc --build"
   },
   "dependencies": {
+    "chart.js": "^4.6.1",
+    "pinia": "^3.0.0",
     "vue": "rc",
-    "vue-router": "^5.2.0",
-    "pinia": "^3.0.0"
+    "vue-router": "^5.2.0"
   },
   "devDependencies": {
     "@tsconfig/node24": "^24.0.4",

@@ -1,4 +1,5 @@
 // Toast Composable - Global toast management
+import { reactive } from 'vue'
 import type { App } from 'vue'
 
 export interface Toast {
@@ -20,7 +21,7 @@ interface ToastState {
   clear: () => void
 }
 
-const state: ToastState = {
+const state: ToastState = reactive({
   toasts: [],
   add(toast) {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
@@ -37,7 +38,7 @@ const state: ToastState = {
   clear() {
     state.toasts.length = 0
   }
-}
+})
 
 // Vue plugin for global toast
 export const ToastPlugin = {
@@ -65,6 +66,7 @@ export function useToast() {
   }
 
   return {
+    state,
     success: (title: string, description?: string, options?: Partial<Toast>) => add('success', title, description, options),
     error: (title: string, description?: string, options?: Partial<Toast>) => add('error', title, description, options),
     warning: (title: string, description?: string, options?: Partial<Toast>) => add('warning', title, description, options),

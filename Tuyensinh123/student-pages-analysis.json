@@ -1,0 +1,258 @@
+{
+  "studentPages": [
+    {
+      "pagePath": "src/pages/Student/Dashboard/Dashboard.vue",
+      "componentName": "StudentDashboard",
+      "route": "/student/dashboard",
+      "imports": [
+        "ref, computed, onMounted from 'vue'",
+        "useRouter from 'vue-router'",
+        "PageLayout from '@/components/layout/PageLayout.vue'",
+        "Card from '@/components/ui/Card.vue'",
+        "Button from '@/components/ui/Button.vue'",
+        "Badge from '@/components/ui/Badge.vue'",
+        "Avatar from '@/components/ui/Avatar.vue'",
+        "Table from '@/components/ui/Table.vue'",
+        "Skeleton from '@/components/ui/Skeleton.vue'",
+        "useToast from '@/composables/useToast'",
+        "HomeIcon, DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, ArrowRightIcon, CalendarIcon, MapPinIcon, GraduationCapIcon from '@/components/ui/icons'",
+        "XIcon, EyeIcon, MessageSquareIcon from '@/components/ui/icons' (in modal section)"
+      ],
+      "functionality": "Student dashboard with welcome hero card, quick stats (applications, approved, pending, results), applications table with row-click detail modal, important dates timeline, announcements list, quick action buttons, and support contact card",
+      "issues": [
+        "Missing 'UserIcon' and 'DownloadIcon' imports in quickActions array (line 336-337) - will cause runtime error",
+        "Missing 'InfoIcon' and 'AlertTriangleIcon' imports for getAnnouncementIcon function (line 341) - will cause runtime error",
+        "Modal uses Teleport and Transition imported from 'vue' but these should be in main script block, not second script block",
+        "Second script block (line 308) duplicates imports and is malformed - should be merged with first script block",
+        "Alert component imported in second script but not in first - inconsistent import structure",
+        "Table column for 'wish' and 'status' uses render: () => '' but slots handle rendering - redundant",
+        "No actual API integration - all data is mocked",
+        "localStorage persistence for search history not implemented here (only in Result page)"
+      ]
+    },
+    {
+      "pagePath": "src/pages/Student/Dashboard/DashboardHocsinh.vue",
+      "componentName": "DashboardHocsinh (Legacy)",
+      "route": "Not routed (duplicate dashboard)",
+      "imports": [
+        "SidebarHocsinh from '@/components/Sidebar/SidebarHocsinh.vue'"
+      ],
+      "functionality": "Legacy dashboard with hardcoded HTML/CSS - static sidebar layout with profile overview, application table with hardcoded data, registration form with selects, and result lookup with hardcoded result",
+      "issues": [
+        "DUPLICATE PAGE - Dashboard.vue is the modern version, this is legacy",
+        "Not using PageLayout or modern UI components (Card, Button, Table, etc.)",
+        "Hardcoded inline SVG icons instead of icon components",
+        "No TypeScript - uses plain Vue without <script setup lang='ts'>",
+        "Custom CSS imported but not using design tokens",
+        "No reactive state - all data is static in template",
+        "No validation, no toast notifications, no router integration",
+        "Should be DELETED to avoid confusion"
+      ]
+    },
+    {
+      "pagePath": "src/pages/Student/AdmissionForm/AdmissionForm.vue",
+      "componentName": "AdmissionForm",
+      "route": "/student/admission",
+      "imports": [
+        "ref, reactive, computed, onMounted from 'vue'",
+        "useRouter from 'vue-router'",
+        "PageLayout from '@/components/layout/PageLayout.vue'",
+        "Card, Button, Input, Select, Stepper, FileUpload, Badge, Alert from '@/components/ui/'",
+        "useToast from '@/composables/useToast'",
+        "DocumentPlusIcon, CheckCircleIcon, ArrowRightIcon, UploadIcon, XIcon, AlertCircleIcon, InfoIcon, ArrowLeftIcon, UserIcon, UsersIcon, BadgeCheckIcon, ImageIcon, FileIcon, PhoneIcon, MapPinIcon, BuildingOfficeIcon, GraduationCapIcon, CalendarIcon, UserCircleIcon from '@/components/ui/icons'"
+      ],
+      "functionality": "4-step admission registration wizard: 1) Location (province, school year, education level), 2) School selection, 3) Student info (name, CCCD, DOB, gender), 4) Parent info & document upload. Includes validation per step, file upload with preview, success state with redirect",
+      "issues": [
+        "Missing 'FileTextIcon' import - used in getDocumentIcon function (line 216) but not imported",
+        "Missing 'DownloadIcon' import - referenced but not in imports",
+        "Stepper component used but not verified if it exists with expected API",
+        "FileUpload component used but not verified if it supports all props (v-model, accept, multiple, max-files, max-size)",
+        "No actual API integration - simulated with setTimeout",
+        "Age validation for high school (line 122) uses current year which may be inaccurate for early birthdays",
+        "Parent phone validation regex only allows 10-11 digits, may be too restrictive",
+        "Success redirect uses hardcoded '/student/dashboard' instead of route name"
+      ]
+    },
+    {
+      "pagePath": "src/pages/Student/Result/Result.vue",
+      "componentName": "ResultLookup",
+      "route": "/student/result",
+      "imports": [
+        "ref, computed, onMounted from 'vue'",
+        "useRouter from 'vue-router'",
+        "PageLayout from '@/components/layout/PageLayout.vue'",
+        "Card, Badge, Button, Input, Table, Skeleton, Alert from '@/components/ui/'",
+        "SearchIcon, AwardIcon, GraduationCapIcon, BuildingOfficeIcon, MapPinIcon, CalendarIcon, BadgeCheckIcon, ShieldCheckIcon, DownloadIcon, ArrowRightIcon, EyeIcon, HistoryIcon, ChevronRightIcon, XIcon, MagnifyingGlassIcon, ClockIcon, AlertCircleIcon, InfoIcon from '@/components/ui/icons'",
+        "useToast from '@/composables/useToast'"
+      ],
+      "functionality": "Result lookup with search input (validates HS2026-XXXXXX format), displays detailed result card with status badge, admission info grid (school, province, year, level, wish, method, priority, score), timeline of application processing, search history persisted to localStorage, empty/not-found states",
+      "issues": [
+        "Mock data only - no real API integration",
+        "Search history stored in localStorage without encryption",
+        "Record ID validation regex (line 113) hardcoded to HS\\d{4}-\\d{6} format",
+        "No pagination for search history table",
+        "downloadAdmissionLetter only shows toast, no actual file download",
+        "Timeline hardcoded based on mock data dates"
+      ]
+    },
+    {
+      "pagePath": "src/pages/Student/StudentInfo/StudentInfo.vue",
+      "componentName": "StudentProfile",
+      "route": "/student/profile",
+      "imports": [
+        "ref, computed from 'vue'",
+        "PageLayout from '@/components/layout/PageLayout.vue'",
+        "Card, Badge, Avatar, Button, Alert from '@/components/ui/'",
+        "UserCircleIcon, CalendarIcon, MapPinIcon, PhoneIcon, MailIcon, BadgeCheckIcon, BuildingOfficeIcon, GraduationCapIcon, AwardIcon, ShieldCheckIcon, EditIcon, DownloadIcon, ArrowRightIcon, XIcon, FileTextIcon, ImageIcon, ClockIcon, AlertCircleIcon, InfoIcon, UsersIcon, DocumentPlusIcon, MagnifyingGlassIcon from '@/components/ui/icons'",
+        "useToast from '@/composables/useToast'"
+      ],
+      "functionality": "Student profile display with hero card (avatar, name, status badge), personal info grid, parent info grid, document list with download buttons, admission info card with status, quick action buttons, processing timeline",
+      "issues": [
+        "ALL DATA IS MOCKED - no real student data loading",
+        "editProfile() only shows toast 'feature in development' (line 96)",
+        "downloadDocument() and downloadAllDocuments() only show toasts (lines 91, 99)",
+        "No edit mode - editProfile doesn't navigate to edit form",
+        "calculateAge function (line 81) assumes DD/MM/YYYY format",
+        "getFileIcon returns string but template uses component :is (line 262) - will work but inconsistent with icon system",
+        "getStatusIcon returns string for component :is (line 293) - same issue",
+        "No actual file download implementation"
+      ]
+    },
+    {
+      "pagePath": "src/pages/Login/Login.vue",
+      "componentName": "LoginPage",
+      "route": "/",
+      "imports": [
+        "ref, computed from 'vue'",
+        "useRouter from 'vue-router'",
+        "Button, Input, Card from '@/components/ui/'",
+        "useToast from '@/composables/useToast'",
+        "MailIcon, LockIcon, GraduationCapIcon, UsersIcon, BuildingOfficeIcon, BuildingOffice2Icon, BuildingLibraryIcon, GovernmentIcon, CheckIcon, ShieldCheckIcon, ChartBarIcon, GlobeAltIcon, AcademicCapIcon from '@/components/ui/icons'"
+      ],
+      "functionality": "Split-layout login page with role selector (6 roles: student, parent, schooladmin, departmentadmin, districtadmin, provinceadmin), email/password form with validation, auto-fill credentials on role select, animated background with orbs and grid, feature cards",
+      "issues": [
+        "Hardcoded credentials in roles array (lines 27-34) - security issue for production",
+        "Simple string comparison for auth (line 62) - no hashing, no JWT, no real auth",
+        "roleRoutes object (lines 36-43) hardcodes all routes - should use route names",
+        "No 'remember me' functionality implementation (checkbox exists but unused)",
+        "Forgot password link is '#' - no actual implementation",
+        "Background animations may cause performance issues on low-end devices",
+        "No rate limiting or brute force protection"
+      ]
+    }
+  ],
+  "sharedComponents": {
+    "layout": [
+      {
+        "path": "src/components/layout/PageLayout.vue",
+        "name": "PageLayout",
+        "description": "Main layout wrapper with sidebar, header, responsive sidebar toggle, toast container, role-based navigation config"
+      },
+      {
+        "path": "src/components/layout/Sidebar.vue",
+        "name": "Sidebar (Modern)",
+        "description": "Collapsible sidebar with brand, navigation links, user avatar/footer, mobile overlay, uses icon components"
+      },
+      {
+        "path": "src/components/layout/Header.vue",
+        "name": "Header",
+        "description": "Top header with breadcrumb, sidebar toggle, user menu (not fully shown)"
+      },
+      {
+        "path": "src/components/Sidebar/SidebarHocsinh.vue",
+        "name": "SidebarHocsinh (Legacy)",
+        "description": "Legacy hardcoded sidebar for student - uses inline SVG, gradient background, should be removed"
+      }
+    ],
+    "ui": [
+      {
+        "path": "src/components/ui/Button.vue",
+        "name": "Button",
+        "description": "Taste-aligned button with variants (primary, secondary, outline, ghost, danger, success), sizes, loading state, showArrow for primary/secondary"
+      },
+      {
+        "path": "src/components/ui/Input.vue",
+        "name": "Input",
+        "description": "Taste-aligned input with label, error/hint, counter, password toggle, leading/trailing icons, clear button on error"
+      },
+      {
+        "path": "src/components/ui/Card.vue",
+        "name": "Card",
+        "description": "Taste-aligned card with variants (elevated, outlined, filled, glass), padding sizes, interactive hover lift, hairline top highlight"
+      },
+      {
+        "path": "src/components/ui/icons.ts",
+        "name": "Icon Registry",
+        "description": "100+ SVG icon components using h() render function, all with 'icon' class, stroke-width 2, consistent 24x24 viewBox"
+      },
+      {
+        "path": "src/components/ui/Select.vue",
+        "name": "Select",
+        "description": "Referenced in AdmissionForm - needs verification"
+      },
+      {
+        "path": "src/components/ui/Stepper.vue",
+        "name": "Stepper",
+        "description": "Referenced in AdmissionForm - needs verification"
+      },
+      {
+        "path": "src/components/ui/FileUpload.vue",
+        "name": "FileUpload",
+        "description": "Referenced in AdmissionForm - needs verification"
+      },
+      {
+        "path": "src/components/ui/Table.vue",
+        "name": "Table",
+        "description": "Referenced in Dashboard and Result - needs verification"
+      },
+      {
+        "path": "src/components/ui/Badge.vue",
+        "name": "Badge",
+        "description": "Referenced in multiple pages - needs verification"
+      },
+      {
+        "path": "src/components/ui/Avatar.vue",
+        "name": "Avatar",
+        "description": "Referenced in Dashboard and StudentInfo - needs verification"
+      },
+      {
+        "path": "src/components/ui/Alert.vue",
+        "name": "Alert",
+        "description": "Referenced in multiple pages - needs verification"
+      },
+      {
+        "path": "src/components/ui/Toast.vue",
+        "name": "Toast",
+        "description": "Global toast notifications via useToast composable"
+      }
+    ]
+  },
+  "designTokens": {
+    "path": "src/styles/design-tokens.css",
+    "description": "Taste design tokens including colors (--cx-card, --cx-panel, --cx-raise, --cx-line, --cx-hi, --cx-shadow), spacing scale (--s-1 to --s-12), typography scale (--t-label to --t-display), radius (--r-sm to --r-2xl), duration/easing"
+  },
+  "criticalIssues": [
+    "DashboardHocsinh.vue is a DUPLICATE legacy dashboard that should be DELETED",
+    "Multiple missing icon imports across pages (UserIcon, DownloadIcon, FileTextIcon, InfoIcon, AlertTriangleIcon)",
+    "All student pages use MOCK DATA only - no API integration layer",
+    "Login page has HARDCODED CREDENTIALS - security vulnerability",
+    "Second script block in Dashboard.vue is malformed and duplicates imports",
+    "No authentication state management (no Pinia store, no JWT handling)",
+    "No route guards for student pages",
+    "File download functions are stubs only",
+    "Edit profile functionality not implemented",
+    "Search history in localStorage unencrypted"
+  ],
+  "recommendations": [
+    "DELETE DashboardHocsinh.vue immediately",
+    "Fix all missing icon imports in Dashboard.vue, AdmissionForm.vue, StudentInfo.vue",
+    "Create API service layer (src/services/api.ts) with axios/fetch wrapper",
+    "Implement Pinia auth store with JWT token management",
+    "Add route guards (router.beforeEach) for student routes",
+    "Replace hardcoded credentials with proper auth backend",
+    "Implement actual file download using blob/URL.createObjectURL",
+    "Create edit profile page/component",
+    "Add TypeScript interfaces for all mock data shapes",
+    "Verify Select, Stepper, FileUpload, Table, Badge, Avatar, Alert components exist and match usage"
+  ]
+}

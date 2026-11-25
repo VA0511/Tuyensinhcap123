@@ -19,7 +19,7 @@ const student = ref({
   gender: 'NAM',
   idNumber: '001200012345',
   address: 'Số 12, đường Lê Lợi, phường Vinh, thành phố Vinh, Nghệ An',
-  avatar: null,
+  avatar: undefined,
   class: '12A1',
   school: 'THPT Chuyên Phan Bội Châu',
   province: 'Nghệ An',
@@ -79,7 +79,10 @@ const getStatusIcon = (status: string) => {
 }
 
 const calculateAge = (dob: string) => {
-  const [d, m, y] = dob.split('/').map(Number)
+  const parts = dob.split('/').map(Number)
+  const d = parts[0] ?? 0
+  const m = parts[1] ?? 0
+  const y = parts[2] ?? 0
   const birth = new Date(y, m - 1, d)
   const today = new Date()
   let age = today.getFullYear() - birth.getFullYear()
@@ -107,7 +110,7 @@ const downloadAllDocuments = () => {
       <div class="profile__container">
         <!-- Hero Profile Card -->
         <section class="profile__hero" aria-labelledby="profile-name">
-          <Card variant="gradient" padding="xl" class="profile__hero-card">
+          <Card variant="elevated" padding="lg" class="profile__hero-card">
             <div class="profile__hero-content">
               <div class="profile__avatar-section">
                 <Avatar :src="student.avatar" :name="student.fullName" size="2xl" shape="circle" status="online" />
@@ -136,10 +139,10 @@ const downloadAllDocuments = () => {
               </div>
 
               <div class="profile__actions">
-                <Button variant="outline" size="lg" :icon="EditIcon" @click="editProfile">
+                <Button variant="outline" size="lg" icon="EditIcon" @click="editProfile">
                   Chỉnh sửa
                 </Button>
-                <Button variant="primary" size="lg" :icon="DownloadIcon" @click="downloadAllDocuments">
+                <Button variant="primary" size="lg" icon="DownloadIcon" @click="downloadAllDocuments">
                   Tải hồ sơ
                 </Button>
               </div>
@@ -269,7 +272,7 @@ const downloadAllDocuments = () => {
                         <span>Tải lên: {{ doc.uploadedAt }}</span>
                       </p>
                     </div>
-                    <Button variant="ghost" size="sm" :icon="DownloadIcon" @click="downloadDocument(doc)" aria-label="Tải xuống {{ doc.name }}" />
+                    <Button variant="ghost" size="sm" icon="DownloadIcon" @click="downloadDocument(doc)" aria-label="Tải xuống {{ doc.name }}" />
                   </div>
                 </div>
               </Card>
@@ -369,13 +372,13 @@ const downloadAllDocuments = () => {
 
               <Card variant="outlined" padding="lg">
                 <div class="profile__quick-actions">
-                  <Button variant="primary" fullWidth :icon="MagnifyingGlassIcon" @click="$router.push('/student/result')">
+                  <Button variant="primary" fullWidth icon="MagnifyingGlassIcon" @click="$router.push('/student/result')">
                     Tra cứu kết quả chi tiết
                   </Button>
-                  <Button variant="outline" fullWidth :icon="DownloadIcon" @click="downloadAllDocuments">
+                  <Button variant="outline" fullWidth icon="DownloadIcon" @click="downloadAllDocuments">
                     Tải thông báo nhập học
                   </Button>
-                  <Button variant="ghost" fullWidth :icon="DocumentPlusIcon" @click="$router.push('/student/admission')">
+                  <Button variant="ghost" fullWidth icon="DocumentPlusIcon" @click="$router.push('/student/admission')">
                     Đăng ký tuyển sinh mới
                   </Button>
                 </div>

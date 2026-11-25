@@ -590,6 +590,16 @@ export const InboxIcon = defineComponent({
   }
 })
 
+export const MessageSquareIcon = defineComponent({
+  name: 'MessageSquareIcon',
+  inheritAttrs: false,
+  setup(_, { attrs }) {
+    return () => h('svg', { ...attrs, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'icon' }, [
+      h('path', { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' })
+    ])
+  }
+})
+
 export const EditIcon = defineComponent({
   name: 'EditIcon',
   inheritAttrs: false,
@@ -977,6 +987,18 @@ export const UserIcon = defineComponent({
     return () => h('svg', { ...attrs, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'icon' }, [
       h('path', { d: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2' }),
       h('circle', { cx: '12', cy: '7', r: '4' })
+    ])
+  }
+})
+
+export const GlobeAltIcon = defineComponent({
+  name: 'GlobeAltIcon',
+  inheritAttrs: false,
+  setup(_, { attrs }) {
+    return () => h('svg', { ...attrs, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'icon' }, [
+      h('circle', { cx: '12', cy: '12', r: '10' }),
+      h('line', { x1: '2', y1: '12', x2: '22', y2: '12' }),
+      h('path', { d: 'M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z' })
     ])
   }
 })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/ui/Button.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 
@@ -13,13 +13,33 @@ interface Props {
 
 const props = defineProps<Props>()
 const router = useRouter()
+const route = useRoute()
 const userMenuOpen = ref(false)
 
+const roleContext = computed(() => {
+  if (route.path.startsWith('/parent')) {
+    return { name: 'Nguyễn Văn B', email: 'parent@example.com', role: 'Phụ huynh', home: '/parent/dashboard', profile: '/parent/profile' }
+  }
+  if (route.path.startsWith('/district-admin')) {
+    return { name: 'Nguyễn Văn A', email: 'district@example.com', role: 'Admin huyện', home: '/district-admin/dashboard', profile: '/district-admin/accounts' }
+  }
+  if (route.path.startsWith('/province-admin')) {
+    return { name: 'Nguyễn Văn A', email: 'province@example.com', role: 'Admin sở', home: '/province-admin/dashboard', profile: '/province-admin/settings' }
+  }
+  if (route.path.startsWith('/school-admin')) {
+    return { name: 'Ban tuyển sinh trường', email: 'school@example.com', role: 'Admin trường', home: '/school-admin/dashboard', profile: '/school-admin/settings' }
+  }
+  if (route.path.startsWith('/department-admin')) {
+    return { name: 'Ban tuyển sinh phòng', email: 'department@example.com', role: 'Admin phòng', home: '/department-admin/dashboard', profile: '/department-admin/settings' }
+  }
+  return { name: 'Nguyễn Văn A', email: 'student@example.com', role: 'Học sinh', home: '/student/dashboard', profile: '/student/profile' }
+})
+
 const user = computed(() => ({
-  name: 'Nguyễn Văn A',
-  email: 'student@example.com',
+  name: roleContext.value.name,
+  email: roleContext.value.email,
   avatar: null,
-  role: 'Học sinh'
+  role: roleContext.value.role
 }))
 
 const handleLogout = () => { router.push('/') }
@@ -51,7 +71,7 @@ const handleLogout = () => { router.push('/') }
     <div class="header__center">
       <nav v-if="showBreadcrumb" class="header__breadcrumb" aria-label="Đường dẫn">
         <ol class="header__breadcrumb-list">
-          <li><router-link to="/student/dashboard" class="header__breadcrumb-item">Trang chủ</router-link></li>
+          <li><router-link :to="roleContext.home" class="header__breadcrumb-item">Trang chủ</router-link></li>
           <li class="header__breadcrumb-separator" aria-hidden="true">/</li>
           <li><span class="header__breadcrumb-item header__breadcrumb-item--current" aria-current="page">{{ title }}</span></li>
         </ol>
@@ -74,7 +94,7 @@ const handleLogout = () => { router.push('/') }
           :aria-haspopup="true"
           aria-label="Menu người dùng"
         >
-          <Avatar :src="user.avatar" :name="user.name" :size="'sm'" shape="circle" status="online" />
+          <Avatar :src="user.avatar || undefined" :name="user.name" :size="'sm'" shape="circle" status="online" />
           <span class="header__user-name">{{ user.name }}</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"></polyline>
@@ -84,7 +104,7 @@ const handleLogout = () => { router.push('/') }
         <transition name="user-menu">
           <div v-if="userMenuOpen" class="header__user-dropdown" role="menu">
             <div class="header__user-dropdown-header">
-              <Avatar :src="user.avatar" :name="user.name" :size="'md'" shape="circle" />
+              <Avatar :src="user.avatar || undefined" :name="user.name" :size="'md'" shape="circle" />
               <div>
                 <p class="header__user-dropdown-name">{{ user.name }}</p>
                 <p class="header__user-dropdown-email">{{ user.email }}</p>
@@ -94,7 +114,7 @@ const handleLogout = () => { router.push('/') }
 
             <div class="header__user-dropdown-divider" role="separator" />
 
-            <button type="button" class="header__user-dropdown-item" role="menuitem" @click="router.push('/student/profile'); userMenuOpen = false">
+            <button type="button" class="header__user-dropdown-item" role="menuitem" @click="router.push(roleContext.profile); userMenuOpen = false">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                 <circle cx="12" cy="7" r="4"></circle>
@@ -102,7 +122,7 @@ const handleLogout = () => { router.push('/') }
               Hồ sơ cá nhân
             </button>
 
-            <button type="button" class="header__user-dropdown-item" role="menuitem" @click="router.push('/student/profile'); userMenuOpen = false">
+            <button type="button" class="header__user-dropdown-item" role="menuitem" @click="router.push(roleContext.profile); userMenuOpen = false">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <circle cx="12" cy="12" r="3"></circle>
                 <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>

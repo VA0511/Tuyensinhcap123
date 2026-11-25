@@ -80,17 +80,17 @@ const handleLogout = () => {
 <style scoped>
 .sidebar {
 	width: 280px;
-	min-height: 100vh;
+	height: 100vh;
 	position: sticky;
 	top: 0;
 	align-self: flex-start;
 	overflow-y: auto;
-	background: linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%);
+	background: linear-gradient(180deg, #0f172a 0%, #2563eb 100%);
 	color: #f8fafc;
 	padding: 24px 16px;
 	display: flex;
 	flex-direction: column;
-	box-shadow: 8px 0 30px rgba(30, 58, 138, 0.2);
+	box-shadow: 8px 0 30px rgba(37, 99, 235, 0.2);
 	z-index: 1000;
 	flex-shrink: 0;
 }
@@ -99,17 +99,19 @@ const handleLogout = () => {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 8px 8px 20px;
+	padding: 8px 8px 24px;
 	border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+	margin-bottom: 18px;
 }
 
 .brand-logo {
-	width: 52px;
-	height: 52px;
+	width: 54px;
+	height: 54px;
 	object-fit: contain;
-	border-radius: 14px;
+	border-radius: 16px;
 	background: rgba(255, 255, 255, 0.16);
 	padding: 6px;
+	box-shadow: 0 8px 18px rgba(15, 23, 42, 0.24);
 }
 
 .brand-title-group {
@@ -127,13 +129,14 @@ const handleLogout = () => {
 
 .sidebar-header h3 {
 	font-size: 1rem;
+	font-weight: 700;
 }
 
 .sidebar-header p,
 .role-badge span {
-	margin-top: 3px;
-	font-size: 0.76rem;
-	color: #cbd5e1;
+	margin: 2px 0 0;
+	font-size: 0.8rem;
+	opacity: 0.8;
 }
 
 .role-badge {
@@ -189,13 +192,12 @@ const handleLogout = () => {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 11px 12px;
-	margin-bottom: 5px;
-	border-radius: 10px;
+	padding: 12px 14px;
+	margin-bottom: 8px;
+	border-radius: 12px;
 	color: #e2e8f0;
 	text-decoration: none;
-	font-size: 0.9rem;
-	transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+	transition: all 0.2s ease;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -204,14 +206,14 @@ const handleLogout = () => {
 .nav-link:hover {
 	background: rgba(255, 255, 255, 0.13);
 	color: #fff;
-	transform: translateX(3px);
+	transform: translateX(4px);
 }
 
 .nav-link.active {
 	background: linear-gradient(90deg, #f59e0b, #f97316);
 	color: #fff;
 	font-weight: 700;
-	box-shadow: 0 8px 18px rgba(249, 115, 22, 0.24);
+	box-shadow: 0 10px 20px rgba(249, 115, 22, 0.25);
 }
 
 .nav-link svg {

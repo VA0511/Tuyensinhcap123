@@ -180,11 +180,12 @@ const getSortAriaSort = (key: string) => {
               role="row"
             >
               <td v-for="column in props.columns" :key="column.key" :class="cellClasses(column)">
-                <component
-                  v-if="column.render"
-                  :is="column.render(row, index)"
-                />
-                <span v-else>{{ row[column.key] }}</span>
+                <slot :name="column.key" :row="row" :index="index">
+                  <template v-if="column.render">
+                    <component :is="column.render(row, index)" />
+                  </template>
+                  <span v-else>{{ row[column.key] }}</span>
+                </slot>
               </td>
             </tr>
           </template>

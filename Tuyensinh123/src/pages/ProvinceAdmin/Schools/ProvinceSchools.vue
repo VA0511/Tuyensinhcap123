@@ -1,7 +1,5 @@
 <template>
-  <div class="province-admin-layout">
-    <SidebarProvinceAd />
-    <main class="province-admin-main">
+  <PageLayout title="Danh sách trường" subtitle="Quản lý tất cả trường học tham gia tuyển sinh trong tỉnh">
       <header class="page-header">
         <div>
           <p class="eyebrow">Khu vực quản trị Sở GD&ĐT</p>
@@ -105,13 +103,12 @@
           <button class="page-btn" :disabled="currentPage === totalPages" @click="currentPage++">Sau</button>
         </div>
       </section>
-    </main>
-  </div>
+  </PageLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import SidebarProvinceAd from '@/components/Sidebar/SidebarProvinceAd.vue'
+import PageLayout from '@/components/layout/PageLayout.vue'
 
 interface School {
   id: number

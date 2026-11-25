@@ -207,7 +207,7 @@ const formatDate = (date: Date) => {
       <div class="result__container">
         <!-- Search Hero Section -->
         <section class="result__search-section" aria-labelledby="search-title">
-          <Card variant="gradient" padding="xl" class="result__search-card">
+          <Card variant="elevated" padding="lg" class="result__search-card">
             <div class="result__search-content">
               <div class="result__search-header">
                 <div>
@@ -274,7 +274,7 @@ const formatDate = (date: Date) => {
 
         <!-- Result Display -->
         <section v-if="hasSearched && searchResult" class="result__detail-section" aria-labelledby="result-title">
-          <Card variant="elevated" padding="xl" class="result__detail-card">
+          <Card variant="elevated" padding="lg" class="result__detail-card">
             <!-- Result Header -->
             <header class="result__detail-header">
               <div class="result__status-section">
@@ -453,7 +453,7 @@ const formatDate = (date: Date) => {
 
         <!-- Not Found State -->
         <section v-else-if="hasSearched && !searchResult" class="result__empty-section" aria-labelledby="empty-title">
-          <Card variant="outlined" padding="xl" class="result__empty-card">
+          <Card variant="outlined" padding="lg" class="result__empty-card">
             <div class="result__empty-content">
               <div class="result__empty-icon" aria-hidden="true">
                 <SearchIcon />
@@ -539,7 +539,7 @@ const formatDate = (date: Date) => {
 
         <!-- Empty History -->
         <section v-if="showHistory && searchHistory.length === 0 && !hasSearched" class="result__empty-history" aria-labelledby="empty-history-title">
-          <Card variant="outlined" padding="xl" class="result__empty-history-card">
+          <Card variant="outlined" padding="lg" class="result__empty-history-card">
             <div class="result__empty-history-content">
               <div class="result__empty-history-icon" aria-hidden="true">
                 <HistoryIcon />
@@ -620,17 +620,16 @@ const formatDate = (date: Date) => {
   justify-content: center;
   width: 80px;
   height: 80px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--color-brand-100);
+  color: var(--color-brand-700);
   border-radius: var(--radius-2xl);
-  backdrop-filter: blur(8px);
   flex-shrink: 0;
 }
 
 .result__search-icon {
   width: 36px;
   height: 36px;
-  color: white;
-  opacity: 0.9;
+  color: var(--color-brand-700);
 }
 
 /* Search Form */
