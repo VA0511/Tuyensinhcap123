@@ -1,0 +1,220 @@
+-- Fictional, repeatable development data for the central database.
+-- Run after central.sql. Seed accounts are disabled and cannot be used to log in.
+-- connection_secret_ref is a local label, not a credential.
+
+BEGIN;
+
+INSERT INTO core.roles (role_code, role_name, scope, description)
+VALUES
+    ('system_admin', 'System administrator', 'global', 'Manages the central platform'),
+    ('province_admin', 'Province administrator', 'province', 'Manages one province'),
+    ('department_admin', 'Department administrator', 'province', 'Manages a province department'),
+    ('district_admin', 'District administrator', 'province', 'Manages a district'),
+    ('school_admin', 'School administrator', 'province', 'Manages a school'),
+    ('teacher', 'Teacher', 'province', 'Manages assigned class and student workflows'),
+    ('parent', 'Parent or guardian', 'province', 'Manages linked student records'),
+    ('student', 'Student', 'province', 'Views and manages own admission records')
+ON CONFLICT (role_code) DO NOTHING;
+
+INSERT INTO core.permissions (permission_code, permission_name, description)
+VALUES
+    ('system.manage', 'Manage system', 'Manage global system configuration'),
+    ('database.route.manage', 'Manage database routes', 'Manage province and academic-year routing'),
+    ('account.manage', 'Manage accounts', 'Create and manage user accounts'),
+    ('role.manage', 'Manage roles', 'Assign roles and permissions'),
+    ('school.manage', 'Manage schools', 'Manage school directory records'),
+    ('class.manage', 'Manage classes', 'Manage classes and class assignments'),
+    ('exam.manage', 'Manage examinations', 'Create and manage entrance examinations'),
+    ('quota.manage', 'Manage quotas', 'Set and review admission quotas'),
+    ('application.review', 'Review applications', 'Review submitted admission applications'),
+    ('application.submit', 'Submit applications', 'Submit an admission application'),
+    ('application.read.own', 'View own applications', 'View applications linked to the user'),
+    ('result.publish', 'Publish results', 'Publish admission outcomes'),
+    ('result.read.own', 'View own results', 'View admission results linked to the user'),
+    ('student.profile.manage', 'Manage student profiles', 'Manage student profiles within scope'),
+    ('student.profile.read.own', 'View own student profile', 'View the linked student profile'),
+    ('inspection.manage', 'Manage inspections', 'Schedule and record school inspections'),
+    ('announcement.manage', 'Manage announcements', 'Create and publish announcements'),
+    ('report.view', 'View reports', 'View reports within the user''s scope'),
+    ('notification.read.own', 'View own notifications', 'View notifications linked to the user'),
+    ('settings.manage', 'Manage settings', 'Manage province-level system settings')
+ON CONFLICT (permission_code) DO NOTHING;
+
+INSERT INTO core.role_permissions (role_code, permission_code)
+SELECT assignments.role_code, assignments.permission_code
+FROM (VALUES
+    ('system_admin', 'system.manage'),
+    ('system_admin', 'database.route.manage'),
+    ('system_admin', 'account.manage'),
+    ('system_admin', 'role.manage'),
+    ('system_admin', 'school.manage'),
+    ('system_admin', 'class.manage'),
+    ('system_admin', 'exam.manage'),
+    ('system_admin', 'quota.manage'),
+    ('system_admin', 'application.review'),
+    ('system_admin', 'result.publish'),
+    ('system_admin', 'inspection.manage'),
+    ('system_admin', 'announcement.manage'),
+    ('system_admin', 'report.view'),
+    ('system_admin', 'settings.manage'),
+    ('province_admin', 'account.manage'),
+    ('province_admin', 'role.manage'),
+    ('province_admin', 'school.manage'),
+    ('province_admin', 'exam.manage'),
+    ('province_admin', 'quota.manage'),
+    ('province_admin', 'application.review'),
+    ('province_admin', 'result.publish'),
+    ('province_admin', 'inspection.manage'),
+    ('province_admin', 'announcement.manage'),
+    ('province_admin', 'report.view'),
+    ('province_admin', 'settings.manage'),
+    ('department_admin', 'exam.manage'),
+    ('department_admin', 'quota.manage'),
+    ('department_admin', 'application.review'),
+    ('department_admin', 'result.publish'),
+    ('department_admin', 'inspection.manage'),
+    ('department_admin', 'announcement.manage'),
+    ('department_admin', 'report.view'),
+    ('district_admin', 'school.manage'),
+    ('district_admin', 'application.review'),
+    ('district_admin', 'inspection.manage'),
+    ('district_admin', 'report.view'),
+    ('school_admin', 'account.manage'),
+    ('school_admin', 'school.manage'),
+    ('school_admin', 'class.manage'),
+    ('school_admin', 'application.review'),
+    ('school_admin', 'announcement.manage'),
+    ('school_admin', 'report.view'),
+    ('teacher', 'class.manage'),
+    ('teacher', 'student.profile.manage'),
+    ('teacher', 'application.review'),
+    ('teacher', 'report.view'),
+    ('parent', 'application.submit'),
+    ('parent', 'application.read.own'),
+    ('parent', 'result.read.own'),
+    ('parent', 'student.profile.read.own'),
+    ('parent', 'notification.read.own'),
+    ('student', 'application.submit'),
+    ('student', 'application.read.own'),
+    ('student', 'result.read.own'),
+    ('student', 'student.profile.read.own'),
+    ('student', 'notification.read.own')
+) AS assignments(role_code, permission_code)
+JOIN core.roles AS roles
+    ON roles.role_code = assignments.role_code
+JOIN core.permissions AS permissions
+    ON permissions.permission_code = assignments.permission_code
+ON CONFLICT (role_code, permission_code) DO NOTHING;
+
+INSERT INTO core.provinces (province_code, province_name, is_active)
+VALUES ('HN', 'Hà Nội (dữ liệu mẫu)', TRUE)
+ON CONFLICT (province_code) DO NOTHING;
+
+INSERT INTO core.province_databases (
+    province_code, database_name, connection_secret_ref, status, schema_version
+)
+VALUES ('HN', 'Hanoi_testdb', 'local-profile:Hanoi_testdb', 'active', 2)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO core.academic_years (
+    year_code, display_name, starts_on, ends_on, is_current
+)
+VALUES ('2026-2027', 'Năm học 2026-2027', DATE '2026-09-01', DATE '2027-08-31', TRUE)
+ON CONFLICT (year_code) DO NOTHING;
+
+INSERT INTO core.province_year_routes (
+    province_code, year_code, node_code, database_name, is_active
+)
+VALUES ('HN', '2026-2027', 'NODE_HN_2026_2027', 'Hanoi_testdb', TRUE)
+ON CONFLICT (province_code, year_code) DO NOTHING;
+
+INSERT INTO core.grade_levels (grade_level, grade_name, education_stage)
+VALUES
+    (1, 'Lớp 1', 'primary'), (2, 'Lớp 2', 'primary'),
+    (3, 'Lớp 3', 'primary'), (4, 'Lớp 4', 'primary'),
+    (5, 'Lớp 5', 'primary'), (6, 'Lớp 6', 'lower_secondary'),
+    (7, 'Lớp 7', 'lower_secondary'), (8, 'Lớp 8', 'lower_secondary'),
+    (9, 'Lớp 9', 'lower_secondary'), (10, 'Lớp 10', 'upper_secondary'),
+    (11, 'Lớp 11', 'upper_secondary'), (12, 'Lớp 12', 'upper_secondary')
+ON CONFLICT (grade_level) DO NOTHING;
+
+INSERT INTO core.organizations (
+    id, province_code, organization_code, organization_type, organization_name, parent_id
+)
+VALUES (
+    '10000000-0000-4000-8000-000000000001',
+    'HN', 'HN-EDU', 'province_department', 'Sở Giáo dục và Đào tạo Hà Nội (mẫu)', NULL
+)
+ON CONFLICT (province_code, organization_code) DO NOTHING;
+
+INSERT INTO core.organizations (
+    id, province_code, organization_code, organization_type, organization_name, parent_id
+)
+VALUES (
+    '10000000-0000-4000-8000-000000000002',
+    'HN', 'HN-BA-DINH', 'district', 'Quận Ba Đình (mẫu)',
+    '10000000-0000-4000-8000-000000000001'
+)
+ON CONFLICT (province_code, organization_code) DO NOTHING;
+
+INSERT INTO core.organizations (
+    id, province_code, organization_code, organization_type, organization_name, parent_id
+)
+VALUES
+    (
+        '10000000-0000-4000-8000-000000000003',
+        'HN', 'HN-SCH-001', 'school', 'Trường THCS Ba Đình (mẫu)',
+        '10000000-0000-4000-8000-000000000002'
+    ),
+    (
+        '10000000-0000-4000-8000-000000000004',
+        'HN', 'HN-SCH-002', 'school', 'Trường THPT Ba Đình (mẫu)',
+        '10000000-0000-4000-8000-000000000002'
+    )
+ON CONFLICT (province_code, organization_code) DO NOTHING;
+
+-- These accounts intentionally have no usable password and are disabled.
+INSERT INTO core.accounts (
+    id, username, email, password_hash, display_name, status
+)
+VALUES
+    ('20000000-0000-4000-8000-000000000001', 'seed_system_admin',
+     'system-admin@example.invalid', '!seed-only-no-login!', 'System Admin (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000002', 'seed_province_admin',
+     'province-admin@example.invalid', '!seed-only-no-login!', 'Province Admin (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000003', 'seed_department_admin',
+     'department-admin@example.invalid', '!seed-only-no-login!', 'Department Admin (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000004', 'seed_district_admin',
+     'district-admin@example.invalid', '!seed-only-no-login!', 'District Admin (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000005', 'seed_school_admin',
+     'school-admin@example.invalid', '!seed-only-no-login!', 'School Admin (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000006', 'seed_teacher',
+     'teacher@example.invalid', '!seed-only-no-login!', 'Teacher (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000007', 'seed_parent',
+     'parent@example.invalid', '!seed-only-no-login!', 'Parent (seed)', 'disabled'),
+    ('20000000-0000-4000-8000-000000000008', 'seed_student',
+     'student@example.invalid', '!seed-only-no-login!', 'Student (seed)', 'disabled')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
+VALUES
+    ('20000000-0000-4000-8000-000000000001', 'system_admin', 'global', NULL),
+    ('20000000-0000-4000-8000-000000000002', 'province_admin', 'province', 'HN'),
+    ('20000000-0000-4000-8000-000000000003', 'department_admin', 'province', 'HN'),
+    ('20000000-0000-4000-8000-000000000004', 'district_admin', 'province', 'HN'),
+    ('20000000-0000-4000-8000-000000000005', 'school_admin', 'province', 'HN'),
+    ('20000000-0000-4000-8000-000000000006', 'teacher', 'province', 'HN'),
+    ('20000000-0000-4000-8000-000000000007', 'parent', 'province', 'HN'),
+    ('20000000-0000-4000-8000-000000000008', 'student', 'province', 'HN')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO core.province_metrics (
+    province_code, metric_date, metric_code, dimension_key, metric_value
+)
+VALUES
+    ('HN', DATE '2026-11-25', 'seed.student_count', '', 2),
+    ('HN', DATE '2026-11-25', 'seed.application_count', '', 2)
+ON CONFLICT (province_code, metric_date, metric_code, dimension_key)
+DO UPDATE SET metric_value = EXCLUDED.metric_value, updated_at = NOW();
+
+COMMIT;

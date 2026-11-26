@@ -78,6 +78,9 @@ CREATE TABLE IF NOT EXISTS admissions.local_account_assignments (
     assigned_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at      TIMESTAMPTZ,
     CONSTRAINT local_account_role_scope_check CHECK (
+        (role_code = 'province_admin'
+            AND department_id IS NULL AND district_id IS NULL AND school_id IS NULL)
+        OR
         (role_code = 'department_admin'
             AND department_id IS NOT NULL AND district_id IS NULL AND school_id IS NULL)
         OR
@@ -85,6 +88,15 @@ CREATE TABLE IF NOT EXISTS admissions.local_account_assignments (
             AND department_id IS NULL AND district_id IS NOT NULL AND school_id IS NULL)
         OR
         (role_code = 'school_admin'
+            AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
+        OR
+        (role_code = 'teacher'
+            AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
+        OR
+        (role_code = 'parent'
+            AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
+        OR
+        (role_code = 'student'
             AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
     ),
     CONSTRAINT local_account_assignment_expiry_check
@@ -100,6 +112,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_district_uidx
 CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_school_uidx
     ON admissions.local_account_assignments (account_id, role_code, school_id)
     WHERE school_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_parent_uidx
+    ON admissions.local_account_assignments (account_id, role_code, school_id)
+    WHERE role_code = 'parent' AND school_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_student_uidx
+    ON admissions.local_account_assignments (account_id, role_code, school_id)
+    WHERE role_code = 'student' AND school_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS local_assignments_account_idx
     ON admissions.local_account_assignments (account_id)
     WHERE is_active = TRUE;
@@ -108,6 +126,7 @@ CREATE INDEX IF NOT EXISTS local_assignments_account_idx
 -- PostgreSQL. Use a keyed HMAC for national_id_lookup_hash to support exact lookup.
 CREATE TABLE IF NOT EXISTS admissions.students (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id              UUID UNIQUE,
     student_code            VARCHAR(50) NOT NULL UNIQUE,
     first_name              VARCHAR(120) NOT NULL,
     last_name               VARCHAR(120) NOT NULL,
@@ -116,6 +135,7 @@ CREATE TABLE IF NOT EXISTS admissions.students (
     national_id_ciphertext  BYTEA,
     national_id_lookup_hash BYTEA UNIQUE,
     current_school_id       UUID REFERENCES admissions.schools (id) ON DELETE SET NULL,
+    current_class_id        UUID REFERENCES admissions.classes (id) ON DELETE SET NULL,
     address                 TEXT,
     status                  VARCHAR(20) NOT NULL DEFAULT 'active',
     created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -139,6 +159,9 @@ CREATE INDEX IF NOT EXISTS students_name_idx
     ON admissions.students (last_name, first_name);
 CREATE INDEX IF NOT EXISTS students_current_school_idx
     ON admissions.students (current_school_id);
+CREATE INDEX IF NOT EXISTS students_current_class_idx
+    ON admissions.students (current_class_id)
+    WHERE current_class_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS admissions.guardians (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -146,20 +169,23 @@ CREATE TABLE IF NOT EXISTS admissions.guardians (
     full_name       VARCHAR(250) NOT NULL,
     phone           VARCHAR(40),
     email           VARCHAR(320),
+    id_number       VARCHAR(50),
+    occupation      VARCHAR(100),
+    address         TEXT,
+    relationship    VARCHAR(30) NOT NULL DEFAULT 'guardian',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT guardians_name_not_blank CHECK (BTRIM(full_name) <> '')
+    CONSTRAINT guardians_name_not_blank CHECK (BTRIM(full_name) <> ''),
+    CONSTRAINT guardians_relationship_check
+        CHECK (relationship IN ('mother', 'father', 'guardian', 'other'))
 );
 
 CREATE TABLE IF NOT EXISTS admissions.student_guardians (
     student_id      UUID NOT NULL REFERENCES admissions.students (id) ON DELETE CASCADE,
     guardian_id     UUID NOT NULL REFERENCES admissions.guardians (id) ON DELETE CASCADE,
-    relationship    VARCHAR(30) NOT NULL,
     is_primary      BOOLEAN NOT NULL DEFAULT FALSE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (student_id, guardian_id),
-    CONSTRAINT student_guardians_relationship_check
-        CHECK (relationship IN ('mother', 'father', 'guardian', 'other'))
+    PRIMARY KEY (student_id, guardian_id)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS student_guardians_one_primary_uidx
@@ -167,6 +193,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS student_guardians_one_primary_uidx
     WHERE is_primary = TRUE;
 CREATE INDEX IF NOT EXISTS student_guardians_guardian_idx
     ON admissions.student_guardians (guardian_id);
+CREATE INDEX IF NOT EXISTS student_guardians_student_idx
+    ON admissions.student_guardians (student_id);
 
 CREATE TABLE IF NOT EXISTS admissions.entrance_exams (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -238,6 +266,7 @@ CREATE TABLE IF NOT EXISTS admissions.applications (
     student_id              UUID NOT NULL REFERENCES admissions.students (id) ON DELETE RESTRICT,
     submitted_by_account_id UUID,
     status                  VARCHAR(24) NOT NULL DEFAULT 'draft',
+    current_school_name     VARCHAR(250),
     submitted_at            TIMESTAMPTZ,
     reviewed_by_account_id  UUID,
     reviewed_at             TIMESTAMPTZ,
@@ -259,6 +288,9 @@ CREATE INDEX IF NOT EXISTS applications_exam_status_idx
     ON admissions.applications (exam_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS applications_student_created_idx
     ON admissions.applications (student_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS applications_submitted_by_idx
+    ON admissions.applications (submitted_by_account_id, created_at DESC)
+    WHERE submitted_by_account_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS admissions.application_choices (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -334,19 +366,41 @@ CREATE TABLE IF NOT EXISTS admissions.admission_results (
                         REFERENCES admissions.applications (id) ON DELETE CASCADE,
     result_code         VARCHAR(20) NOT NULL,
     score               NUMERIC(7, 2),
+    priority_score      NUMERIC(7, 2),
+    total_score         NUMERIC(7, 2),
+    admission_method    VARCHAR(60),
+    priority_category   VARCHAR(60),
     admitted_school_id  UUID REFERENCES admissions.schools (id) ON DELETE RESTRICT,
+    admitted_program_code VARCHAR(50),
+    admitted_class_id   UUID REFERENCES admissions.classes (id) ON DELETE SET NULL,
     published_at        TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT admission_results_code_check
         CHECK (result_code IN ('pending', 'admitted', 'waitlisted', 'not_admitted')),
     CONSTRAINT admission_results_score_check CHECK (score IS NULL OR score >= 0),
+    CONSTRAINT admission_results_priority_score_check CHECK (priority_score IS NULL OR priority_score >= 0),
+    CONSTRAINT admission_results_total_score_check CHECK (total_score IS NULL OR total_score >= 0),
     CONSTRAINT admission_results_admitted_school_check
-        CHECK (result_code <> 'admitted' OR admitted_school_id IS NOT NULL)
+        CHECK (result_code <> 'admitted' OR admitted_school_id IS NOT NULL),
+    CONSTRAINT admission_results_method_check
+        CHECK (admission_method IS NULL OR admission_method IN (
+            'xet_tuyen_thang', 'xet_hoc_ba', 'thi_tuyen_sinh', 'xet_ket_hop', 'khac'
+        )),
+    CONSTRAINT admission_results_priority_check
+        CHECK (priority_category IS NULL OR priority_category IN (
+            'doi_tuong_uu_tien', 'doi_tuong_khuyen_khich', 'khong_uu_tien'
+        ))
 );
 
 CREATE INDEX IF NOT EXISTS admission_results_school_idx
     ON admissions.admission_results (admitted_school_id, result_code);
+CREATE INDEX IF NOT EXISTS admission_results_class_idx
+    ON admissions.admission_results (admitted_class_id)
+    WHERE admitted_class_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS admission_results_method_idx
+    ON admissions.admission_results (admission_method)
+    WHERE admission_method IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS admissions.classes (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -421,6 +475,7 @@ CREATE INDEX IF NOT EXISTS announcements_published_idx
 CREATE TABLE IF NOT EXISTS admissions.notifications (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     recipient_account_id UUID NOT NULL,
+    recipient_role      VARCHAR(30) NOT NULL,
     title               VARCHAR(250) NOT NULL,
     body                TEXT NOT NULL,
     notification_type   VARCHAR(50) NOT NULL,
@@ -428,12 +483,16 @@ CREATE TABLE IF NOT EXISTS admissions.notifications (
     related_entity_id   UUID,
     read_at             TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT notifications_title_not_blank CHECK (BTRIM(title) <> '')
+    CONSTRAINT notifications_title_not_blank CHECK (BTRIM(title) <> ''),
+    CONSTRAINT notifications_recipient_role_check
+        CHECK (recipient_role IN ('student', 'parent', 'teacher', 'school_admin', 'district_admin', 'department_admin', 'province_admin'))
 );
 
 CREATE INDEX IF NOT EXISTS notifications_recipient_unread_idx
     ON admissions.notifications (recipient_account_id, created_at DESC)
     WHERE read_at IS NULL;
+CREATE INDEX IF NOT EXISTS notifications_recipient_role_idx
+    ON admissions.notifications (recipient_account_id, recipient_role, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS admissions.report_runs (
     id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),

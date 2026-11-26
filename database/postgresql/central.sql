@@ -26,9 +26,56 @@ CREATE TABLE IF NOT EXISTS core.province_databases (
     CONSTRAINT province_databases_status_check
         CHECK (status IN ('provisioning', 'active', 'maintenance', 'disabled')),
     CONSTRAINT province_databases_schema_version_check CHECK (schema_version > 0),
+    CONSTRAINT province_databases_province_database_unique
+        UNIQUE (province_code, database_name),
     CONSTRAINT province_databases_name_not_blank CHECK (BTRIM(database_name) <> ''),
     CONSTRAINT province_databases_secret_ref_not_blank
         CHECK (BTRIM(connection_secret_ref) <> '')
+);
+
+CREATE TABLE IF NOT EXISTS core.academic_years (
+    year_code       VARCHAR(20) PRIMARY KEY,
+    display_name    VARCHAR(100) NOT NULL,
+    starts_on       DATE NOT NULL,
+    ends_on         DATE NOT NULL,
+    is_current      BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT core_academic_year_dates_check CHECK (ends_on >= starts_on),
+    CONSTRAINT core_academic_year_code_not_blank CHECK (BTRIM(year_code) <> '')
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS core_academic_years_one_current_uidx
+    ON core.academic_years (is_current)
+    WHERE is_current = TRUE;
+
+-- Route each province and academic year to its database node.
+CREATE TABLE IF NOT EXISTS core.province_year_routes (
+    province_code       VARCHAR(20) NOT NULL
+                        REFERENCES core.provinces (province_code),
+    year_code           VARCHAR(20) NOT NULL
+                        REFERENCES core.academic_years (year_code),
+    node_code           VARCHAR(60) NOT NULL,
+    database_name       VARCHAR(63) NOT NULL,
+    is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (province_code, year_code),
+    CONSTRAINT province_year_routes_province_database_fk
+        FOREIGN KEY (province_code, database_name)
+        REFERENCES core.province_databases (province_code, database_name),
+    CONSTRAINT province_year_routes_node_not_blank CHECK (BTRIM(node_code) <> '')
+);
+
+CREATE INDEX IF NOT EXISTS province_year_routes_node_idx
+    ON core.province_year_routes (node_code);
+
+-- Canonical grade levels shared by provincial databases.
+CREATE TABLE IF NOT EXISTS core.grade_levels (
+    grade_level     SMALLINT PRIMARY KEY,
+    grade_name      VARCHAR(40) NOT NULL,
+    education_stage VARCHAR(40) NOT NULL,
+    CONSTRAINT grade_levels_value_check CHECK (grade_level BETWEEN 1 AND 12)
 );
 
 -- A central directory of organizations for routing and high-level administration.
@@ -136,6 +183,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS account_roles_province_uidx
 CREATE INDEX IF NOT EXISTS account_roles_province_idx
     ON core.account_roles (province_code, role_code)
     WHERE province_code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS account_roles_account_scope_idx
+    ON core.account_roles (account_id, scope);
 
 CREATE TABLE IF NOT EXISTS core.sessions (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -225,6 +274,7 @@ VALUES
     ('department_admin', 'Department administrator', 'province', 'Manages a province department'),
     ('district_admin', 'District administrator', 'province', 'Manages a district'),
     ('school_admin', 'School administrator', 'province', 'Manages a school'),
+    ('teacher', 'Teacher', 'province', 'Manages assigned class and student workflows'),
     ('parent', 'Parent or guardian', 'province', 'Manages linked student records'),
     ('student', 'Student', 'province', 'Views and manages own admission records')
 ON CONFLICT (role_code) DO NOTHING;
