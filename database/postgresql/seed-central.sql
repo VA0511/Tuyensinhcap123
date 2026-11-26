@@ -196,6 +196,29 @@ VALUES
      'student@example.invalid', '!seed-only-no-login!', 'Student (seed)', 'disabled')
 ON CONFLICT DO NOTHING;
 
+-- Test accounts with known passwords for development/login testing.
+-- Password for all test accounts below: "password123"
+-- Bcrypt hash (cost=10) for "password123":
+-- $2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6
+-- To generate new hash: go run tools/seeder/gen_hash.go
+INSERT INTO core.accounts (
+    id, username, email, password_hash, display_name, status
+)
+VALUES
+    ('30000000-0000-4000-8000-000000000001', 'test_admin',
+     'test-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Admin', 'active'),
+    ('30000000-0000-4000-8000-000000000002', 'test_province_admin',
+     'test-province@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Province Admin', 'active'),
+    ('30000000-0000-4000-8000-000000000003', 'test_school_admin',
+     'test-school@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test School Admin', 'active'),
+    ('30000000-0000-4000-8000-000000000004', 'test_teacher',
+     'test-teacher@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Teacher', 'active'),
+    ('30000000-0000-4000-8000-000000000005', 'test_parent',
+     'test-parent@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Parent', 'active'),
+    ('30000000-0000-4000-8000-000000000006', 'test_student',
+     'test-student@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Student', 'active')
+ON CONFLICT DO NOTHING;
+
 INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
 VALUES
     ('20000000-0000-4000-8000-000000000001', 'system_admin', 'global', NULL),
@@ -205,7 +228,14 @@ VALUES
     ('20000000-0000-4000-8000-000000000005', 'school_admin', 'province', 'HN'),
     ('20000000-0000-4000-8000-000000000006', 'teacher', 'province', 'HN'),
     ('20000000-0000-4000-8000-000000000007', 'parent', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000008', 'student', 'province', 'HN')
+    ('20000000-0000-4000-8000-000000000008', 'student', 'province', 'HN'),
+    -- Test account roles
+    ('30000000-0000-4000-8000-000000000001', 'system_admin', 'global', NULL),
+    ('30000000-0000-4000-8000-000000000002', 'province_admin', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000003', 'school_admin', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000004', 'teacher', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000005', 'parent', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000006', 'student', 'province', 'HN')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO core.province_metrics (

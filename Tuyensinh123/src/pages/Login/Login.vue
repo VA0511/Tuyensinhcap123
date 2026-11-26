@@ -1,46 +1,19 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/composables/useAuth'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Card from '@/components/ui/Card.vue'
 import { useToast } from '@/composables/useToast'
-import { MailIcon, LockIcon, GraduationCapIcon, UsersIcon, BuildingOfficeIcon, BuildingOffice2Icon, BuildingLibraryIcon, GovernmentIcon, CheckIcon, ShieldCheckIcon, ChartBarIcon, GlobeAltIcon, AcademicCapIcon } from '@/components/ui/icons'
+import { CheckIcon, ShieldCheckIcon, ChartBarIcon, GlobeAltIcon, AcademicCapIcon } from '@/components/ui/icons'
 
-const router = useRouter()
+const authStore = useAuthStore()
 const { error: showError, success: showSuccess } = useToast()
 
-const email = ref('')
+const username = ref('')
 const password = ref('')
-const selectedRole = ref('student')
 const error = ref('')
-const loading = ref(false)
-
-interface RoleConfig {
-  id: string
-  label: string
-  description: string
-  icon: string
-  email: string
-}
-
-const roles: RoleConfig[] = [
-  { id: 'student', label: 'Học sinh', description: 'Đăng ký, tra cứu kết quả', icon: 'GraduationCapIcon', email: 'hocsinh@123.com' },
-  { id: 'parent', label: 'Phụ huynh', description: 'Theo dõi hồ sơ con', icon: 'UsersIcon', email: 'parent@123.com' },
-  { id: 'schooladmin', label: 'Admin trường', description: 'Quản lý tuyển sinh trường', icon: 'BuildingOfficeIcon', email: 'schooladmin@123.com' },
-  { id: 'departmentadmin', label: 'Admin phòng', description: 'Quản lý cấp phòng GD&ĐT', icon: 'BuildingOffice2Icon', email: 'departmentadmin@123.com' },
-  { id: 'districtadmin', label: 'Admin huyện', description: 'Quản lý cấp huyện', icon: 'BuildingLibraryIcon', email: 'districtadmin@123.com' },
-  { id: 'provinceadmin', label: 'Admin sở', description: 'Quản lý cấp sở GD&ĐT', icon: 'GovernmentIcon', email: 'provinceadmin@123.com' }
-]
-
-const roleRoutes: Record<string, string> = {
-  student: '/student/dashboard',
-  parent: '/parent/dashboard',
-  schooladmin: '/school-admin/dashboard',
-  departmentadmin: '/department-admin/dashboard',
-  districtadmin: '/district-admin/dashboard',
-  provinceadmin: '/province-admin/dashboard'
-}
+const loading = computed(() => authStore.loading)
 
 const features = [
   { icon: 'ShieldCheckIcon', title: 'An toàn & Bảo mật', desc: 'Dữ liệu được mã hóa end-to-end, tuân thủ tiêu chuẩn bảo mật quốc gia' },
@@ -51,32 +24,20 @@ const features = [
 
 const handleLogin = async () => {
   error.value = ''
-  loading.value = true
 
-  const role = roles.find(r => r.id === selectedRole.value)
-  const validEmail = role?.email
-  const validPassword = '123456'
+  if (!username.value || !password.value) {
+    error.value = 'Vui lòng nhập tên đăng nhập và mật khẩu'
+    return
+  }
 
-  await new Promise(resolve => setTimeout(resolve, 800))
+  const success = await authStore.login(username.value, password.value)
 
-  if (email.value === validEmail && password.value === validPassword) {
-    showSuccess('Đăng nhập thành công', `Chào mừng ${role?.label}!`)
-    setTimeout(() => router.push(roleRoutes[selectedRole.value] || '/'), 500)
+  if (success) {
+    showSuccess('Đăng nhập thành công', `Chào mừng ${authStore.account?.display_name || ''}!`)
   } else {
-    error.value = 'Email hoặc mật khẩu không đúng!'
+    error.value = authStore.error || 'Đăng nhập thất bại'
     showError('Đăng nhập thất bại', error.value)
   }
-  loading.value = false
-}
-
-const selectRole = (roleId: string) => {
-  selectedRole.value = roleId
-  const role = roles.find(r => r.id === roleId)
-  if (role) {
-    email.value = role.email
-    password.value = '123456'
-  }
-  error.value = ''
 }
 
 const handleKeyDown = (event: KeyboardEvent) => {
@@ -142,36 +103,8 @@ const handleKeyDown = (event: KeyboardEvent) => {
             <Card variant="elevated" padding="none" class="login-page__login-card">
               <header class="login-page__form-header">
                 <h2 id="login-title" class="login-page__form-title">Đăng nhập hệ thống</h2>
-                <p class="login-page__form-subtitle">Chọn vai trò và nhập thông tin để tiếp tục</p>
+                <p class="login-page__form-subtitle">Nhập tên đăng nhập và mật khẩu tài khoản của bạn</p>
               </header>
-
-              <!-- Role Selector -->
-              <div class="login-page__role-selector">
-                <label class="login-page__role-label" for="role-select">Đăng nhập với tư cách</label>
-                <div class="login-page__role-grid" role="radiogroup" aria-label="Chọn vai trò đăng nhập">
-                  <button
-                    v-for="role in roles"
-                    :key="role.id"
-                    type="button"
-                    class="login-page__role-card"
-                    :class="{ 'login-page__role-card--active': selectedRole === role.id }"
-                    @click="selectRole(role.id)"
-                    :aria-pressed="selectedRole === role.id"
-                    :aria-describedby="`role-desc-${role.id}`"
-                  >
-                    <div class="login-page__role-card-icon" aria-hidden="true">
-                      <component :is="role.icon" class="icon" />
-                    </div>
-                    <div class="login-page__role-card-content">
-                      <span class="login-page__role-card-label">{{ role.label }}</span>
-                      <span :id="`role-desc-${role.id}`" class="login-page__role-card-desc">{{ role.description }}</span>
-                    </div>
-                    <div v-if="selectedRole === role.id" class="login-page__role-card-check" aria-hidden="true">
-                      <CheckIcon class="icon" />
-                    </div>
-                  </button>
-                </div>
-              </div>
 
               <!-- Error Message -->
               <div v-if="error" class="login-page__error" role="alert">
@@ -186,13 +119,13 @@ const handleKeyDown = (event: KeyboardEvent) => {
               <!-- Login Form -->
               <form @submit.prevent="handleLogin" @keydown="handleKeyDown" class="login-page__form" novalidate>
                 <Input
-                  v-model="email"
-                  type="email"
-                  label="Email"
-                  placeholder="nhap.email@vidu.com"
-                  :error="error && !email ? 'Vui lòng nhập email' : undefined"
+                  v-model="username"
+                  type="text"
+                  label="Tên đăng nhập"
+                  placeholder="Nhập tên đăng nhập"
+                  :error="error && !username ? 'Vui lòng nhập tên đăng nhập' : undefined"
                   :disabled="loading"
-                  autocomplete="email"
+                  autocomplete="username"
                   icon="MailIcon"
                   required
                 />
@@ -202,7 +135,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
                   type="password"
                   label="Mật khẩu"
                   placeholder="Nhập mật khẩu của bạn"
-                  :error="error && email && !password ? 'Vui lòng nhập mật khẩu' : undefined"
+                  :error="error && username && !password ? 'Vui lòng nhập mật khẩu' : undefined"
                   :disabled="loading"
                   autocomplete="current-password"
                   icon="LockIcon"
@@ -571,107 +504,6 @@ const handleKeyDown = (event: KeyboardEvent) => {
   line-height: 1.5;
 }
 
-/* Role Selector */
-.login-page__role-selector { margin-bottom: var(--s-1-5); }
-
-.login-page__role-label {
-  display: block;
-  margin-bottom: var(--s-2);
-  font-size: var(--t-label);
-  font-weight: var(--weight-semibold);
-  color: #334155;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.login-page__role-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--s-1-5); /* Reduced gap */
-}
-
-.login-page__role-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--s-1);
-  padding: var(--s-2) var(--s-1-5); /* Reduced padding */
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(8px);
-  border: 2px solid rgba(251, 191, 36, 0.15);
-  border-radius: var(--r-lg); /* Reduced radius */
-  cursor: pointer;
-  transition: all var(--duration-base) var(--ease-out);
-  text-align: center;
-  min-height: 80px; /* Reduced min-height */
-  color: #1e293b;
-}
-
-.login-page__role-card:hover {
-  border-color: rgba(245, 158, 11, 0.4);
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(217, 119, 6, 0.12);
-  background: rgba(255, 255, 255, 0.95);
-}
-
-.login-page__role-card--active {
-  border-color: transparent;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: white;
-  box-shadow: 0 12px 28px rgba(217, 119, 6, 0.3), 0 0 0 1px rgba(245, 158, 11, 0.2);
-}
-
-.login-page__role-card-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-md);
-  background: rgba(245, 158, 11, 0.12);
-  color: #d97706;
-  flex-shrink: 0;
-  transition: all var(--duration-base);
-}
-
-.login-page__role-card-icon .icon { width: 16px; height: 16px; }
-
-.login-page__role-card--active .login-page__role-card-icon {
-  background: rgba(255, 255, 255, 0.2);
-  color: white;
-}
-
-.login-page__role-card-content { display: flex; flex-direction: column; gap: 1px; width: 100%; }
-.login-page__role-card-label {
-  font-size: var(--t-label);
-  font-weight: var(--weight-semibold);
-  color: inherit;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.login-page__role-card-desc {
-  font-size: 10px;
-  opacity: 0.75;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.login-page__role-card-check {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  color: #f59e0b;
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.login-page__role-card--active .login-page__role-card-check { color: white; }
-
 /* Error */
 .login-page__error {
   display: flex;
@@ -883,28 +715,9 @@ const handleKeyDown = (event: KeyboardEvent) => {
 
   .login-page__form-title { font-size: var(--t-h3); }
 
-  .login-page__role-grid { grid-template-columns: repeat(2, 1fr); gap: var(--s-1-5); }
-
-  .login-page__role-card {
-    padding: var(--s-2) var(--s-1-5);
-    min-height: 80px;
-    gap: var(--s-1);
-  }
-
-  .login-page__role-card-icon { width: 28px; height: 28px; }
-  .login-page__role-card-label { font-size: var(--t-label); }
-  .login-page__role-card-desc { font-size: 10px; }
-
   .login-page__form-options { flex-direction: column; gap: var(--s-1-5); align-items: flex-start; }
 
   .login-page__footer-links { flex-wrap: wrap; gap: var(--s-2); }
-}
-
-@media (max-width: 480px) {
-  .login-page__role-grid { grid-template-columns: 1fr; }
-  .login-page__role-card { flex-direction: row; text-align: left; min-height: auto; padding: var(--s-2) var(--s-3); }
-  .login-page__role-card-content { flex: 1; }
-  .login-page__role-card-check { margin-top: 0; margin-left: auto; }
 }
 
 /* Reduced motion */

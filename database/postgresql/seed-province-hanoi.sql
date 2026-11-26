@@ -79,6 +79,38 @@ VALUES
     )
 ON CONFLICT DO NOTHING;
 
+-- Test account local assignments (match test accounts in seed-central.sql)
+INSERT INTO admissions.local_account_assignments (
+    account_id, role_code, department_id, is_active
+)
+VALUES (
+    '30000000-0000-4000-8000-000000000002',
+    'province_admin', '10000000-0000-4000-8000-000000000001', TRUE
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO admissions.local_account_assignments (
+    account_id, role_code, school_id, is_active
+)
+VALUES
+    (
+        '30000000-0000-4000-8000-000000000003',
+        'school_admin', '10000000-0000-4000-8000-000000000004', TRUE
+    ),
+    (
+        '30000000-0000-4000-8000-000000000004',
+        'teacher', '10000000-0000-4000-8000-000000000004', TRUE
+    ),
+    (
+        '30000000-0000-4000-8000-000000000005',
+        'parent', '10000000-0000-4000-8000-000000000003', TRUE
+    ),
+    (
+        '30000000-0000-4000-8000-000000000006',
+        'student', '10000000-0000-4000-8000-000000000003', TRUE
+    )
+ON CONFLICT DO NOTHING;
+
 INSERT INTO admissions.students (
     id, account_id, student_code, first_name, last_name, date_of_birth,
     gender, current_school_id, address
@@ -97,6 +129,14 @@ VALUES
         'HN-2026-0002', 'Bình', 'Trần', DATE '2012-09-22',
         'male', '10000000-0000-4000-8000-000000000003',
         'Địa chỉ dữ liệu mẫu, Ba Đình, Hà Nội'
+    ),
+    -- Test student linked to test_student account
+    (
+        '40000000-0000-4000-8000-000000000001',
+        '30000000-0000-4000-8000-000000000006',
+        'HN-2026-TEST1', 'Test', 'Student', DATE '2012-01-15',
+        'male', '10000000-0000-4000-8000-000000000003',
+        'Địa chỉ test, Ba Đình, Hà Nội'
     )
 ON CONFLICT DO NOTHING;
 
@@ -108,17 +148,34 @@ VALUES (
 )
 ON CONFLICT DO NOTHING;
 
+-- Test guardian linked to test_parent account
+INSERT INTO admissions.guardians (
+    id, account_id, full_name, phone, email, id_number, occupation, address, relationship
+)
+VALUES (
+    '50000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000005',
+    'Test Parent Guardian', '0900000001', 'test-parent@example.com',
+    '001234567890', 'Engineer', 'Địa chỉ test, Ba Đình, Hà Nội', 'father'
+)
+ON CONFLICT DO NOTHING;
+
 INSERT INTO admissions.student_guardians (
-    student_id, guardian_id, relationship, is_primary
+    student_id, guardian_id, is_primary
 )
 VALUES
     (
         '30000000-0000-4000-8000-000000000001',
-        '40000000-0000-4000-8000-000000000001', 'mother', TRUE
+        '40000000-0000-4000-8000-000000000001', TRUE
     ),
     (
         '30000000-0000-4000-8000-000000000002',
-        '40000000-0000-4000-8000-000000000001', 'guardian', TRUE
+        '40000000-0000-4000-8000-000000000001', TRUE
+    ),
+    -- Link test guardian to test student
+    (
+        '40000000-0000-4000-8000-000000000001',
+        '50000000-0000-4000-8000-000000000001', TRUE
     )
 ON CONFLICT (student_id, guardian_id) DO NOTHING;
 
@@ -296,13 +353,13 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO admissions.notifications (
-    id, recipient_account_id, title, body, notification_type,
+    id, recipient_account_id, recipient_role, title, body, notification_type,
     related_entity_type, related_entity_id
 )
 VALUES
     (
         'a3000000-0000-4000-8000-000000000001',
-        '20000000-0000-4000-8000-000000000007',
+        '20000000-0000-4000-8000-000000000007', 'parent',
         'Đã nhận hồ sơ mẫu',
         'Hồ sơ HN-APP-2027-0001 đã được tiếp nhận.',
         'application_update', 'application',
@@ -310,7 +367,7 @@ VALUES
     ),
     (
         'a3000000-0000-4000-8000-000000000002',
-        '20000000-0000-4000-8000-000000000008',
+        '20000000-0000-4000-8000-000000000008', 'student',
         'Thông tin hồ sơ mẫu',
         'Phụ huynh đã nộp hồ sơ tuyển sinh mẫu.',
         'application_update', 'application',
