@@ -19,6 +19,7 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/repository"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/parent_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/student_usecase"
 )
 
@@ -68,11 +69,13 @@ func main() {
 	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry)
 	accountUC := account_usecase.NewAccountUseCase(accountRepo)
 	studentUC := student_usecase.NewStudentUseCase(studentRepo)
+	parentUC := parent_usecase.NewParentUseCase(studentRepo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authUC)
 	accountHandler := handlers.NewAccountHandler(accountUC)
 	studentHandler := handlers.NewStudentHandler(studentUC)
+	parentHandler := handlers.NewParentHandler(parentUC)
 
 	// Initialize Echo
 	e := echo.New()
@@ -99,6 +102,7 @@ func main() {
 	routes.RegisterAuthRoutes(api, authHandler, authUC)
 	routes.RegisterAccountRoutes(api, accountHandler, authUC)
 	routes.RegisterStudentRoutes(api, studentHandler)
+	routes.RegisterParentRoutes(api, parentHandler)
 
 	// Start server
 	go func() {

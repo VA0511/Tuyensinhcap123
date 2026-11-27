@@ -26,7 +26,6 @@ import DepartmentApplications from '@/pages/DepartmentAdmin/Applications/Departm
 
 // Parent pages
 import ParentDashboard from '@/pages/Parent/Dashboard/ParentDashboard.vue'
-import ParentAdmission from '@/pages/Parent/Admission/ParentAdmission.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -271,7 +270,7 @@ const router = createRouter({
     {
       path: '/parent/admission',
       name: 'parent-admission',
-      component: ParentAdmission,
+      component: AdmissionForm,
       meta: { title: 'Đăng ký tuyển sinh', description: 'Nộp hồ sơ đăng ký tuyển sinh cho con.' }
     },
     {

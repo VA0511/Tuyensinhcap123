@@ -37,6 +37,14 @@ type StudentRepository interface {
 	GetAdmissionOptions(ctx context.Context, examID *uuid.UUID) (*entity.StudentAdmissionOptions, error)
 	ListResults(ctx context.Context, accountID uuid.UUID) ([]entity.StudentAdmissionResult, error)
 	GetResult(ctx context.Context, accountID uuid.UUID, applicationNo string) (*entity.StudentAdmissionResult, error)
+
+	// Parent-specific methods
+	GetChildrenByParent(ctx context.Context, accountID uuid.UUID) ([]entity.StudentProfile, error)
+	ListApplicationsByStudent(ctx context.Context, studentID uuid.UUID) ([]entity.StudentApplication, error)
+	GetApplicationByStudent(ctx context.Context, studentID, applicationID uuid.UUID) (*entity.StudentApplication, error)
+	CreateApplicationForStudent(ctx context.Context, studentID, accountID, examID uuid.UUID, choices []StudentApplicationChoiceInput) (*entity.StudentApplication, error)
+	ListResultsByStudent(ctx context.Context, studentID uuid.UUID) ([]entity.StudentAdmissionResult, error)
+	GetResultByStudent(ctx context.Context, studentID uuid.UUID, applicationNo string) (*entity.StudentAdmissionResult, error)
 }
 
 type studentRepository struct {
@@ -112,11 +120,10 @@ const applicationSelect = `
 	JOIN admissions.students s ON s.id = a.student_id
 	JOIN admissions.entrance_exams e ON e.id = a.exam_id
 	JOIN admissions.academic_years ay ON ay.id = e.academic_year_id
-	WHERE s.account_id = $1
 `
 
 func (r *studentRepository) ListApplications(ctx context.Context, accountID uuid.UUID) ([]entity.StudentApplication, error) {
-	rows, err := r.db.Query(ctx, applicationSelect+` ORDER BY a.created_at DESC`, accountID)
+	rows, err := r.db.Query(ctx, applicationSelect+` WHERE s.account_id = $1 ORDER BY a.created_at DESC`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +151,7 @@ func (r *studentRepository) ListApplications(ctx context.Context, accountID uuid
 
 func (r *studentRepository) GetApplication(ctx context.Context, accountID, applicationID uuid.UUID) (*entity.StudentApplication, error) {
 	application, err := scanStudentApplication(r.db.QueryRow(
-		ctx, applicationSelect+` AND a.id = $2`, accountID, applicationID,
+		ctx, applicationSelect+` WHERE s.account_id = $1 AND a.id = $2`, accountID, applicationID,
 	))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -396,11 +403,10 @@ const resultSelect = `
 	JOIN admissions.entrance_exams e ON e.id = a.exam_id
 	LEFT JOIN admissions.schools sch ON sch.id = ar.admitted_school_id
 	LEFT JOIN admissions.districts d ON d.id = sch.district_id
-	WHERE s.account_id = $1 AND ar.published_at IS NOT NULL
 `
 
 func (r *studentRepository) ListResults(ctx context.Context, accountID uuid.UUID) ([]entity.StudentAdmissionResult, error) {
-	rows, err := r.db.Query(ctx, resultSelect+` ORDER BY ar.published_at DESC`, accountID)
+	rows, err := r.db.Query(ctx, resultSelect+` WHERE s.account_id = $1 AND ar.published_at IS NOT NULL ORDER BY ar.published_at DESC`, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +424,7 @@ func (r *studentRepository) ListResults(ctx context.Context, accountID uuid.UUID
 
 func (r *studentRepository) GetResult(ctx context.Context, accountID uuid.UUID, applicationNo string) (*entity.StudentAdmissionResult, error) {
 	result, err := scanStudentResult(r.db.QueryRow(
-		ctx, resultSelect+` AND a.application_no = $2`, accountID, applicationNo,
+		ctx, resultSelect+` WHERE s.account_id = $1 AND ar.published_at IS NOT NULL AND a.application_no = $2`, accountID, applicationNo,
 	))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -439,4 +445,248 @@ func scanStudentResult(row rowScanner) (entity.StudentAdmissionResult, error) {
 		&result.PublishedAt, &result.SubmittedAt,
 	)
 	return result, err
+}
+
+// Parent-specific methods
+
+func (r *studentRepository) GetChildrenByParent(ctx context.Context, accountID uuid.UUID) ([]entity.StudentProfile, error) {
+	const query = `
+		SELECT s.id, s.student_code, s.first_name, s.last_name, s.date_of_birth,
+		       s.gender, s.address, s.status, sch.school_name, sch.school_type,
+		       d.district_name, cl.class_name, cl.year_name,
+		       g.full_name, g.phone, g.email, g.relationship, g.occupation, g.address
+		FROM admissions.students s
+		JOIN admissions.student_guardians sg ON sg.student_id = s.id
+		JOIN admissions.guardians g ON g.id = sg.guardian_id
+		LEFT JOIN admissions.schools sch ON sch.id = s.current_school_id
+		LEFT JOIN admissions.districts d ON d.id = sch.district_id
+		LEFT JOIN LATERAL (
+			SELECT c.class_name, ay.display_name AS year_name
+			FROM admissions.classes c
+			JOIN admissions.academic_years ay ON ay.id = c.academic_year_id
+			LEFT JOIN admissions.class_students cs
+			       ON cs.class_id = c.id AND cs.student_id = s.id
+			WHERE c.id = s.current_class_id
+			   OR (s.current_class_id IS NULL AND cs.student_id IS NOT NULL)
+			ORDER BY (c.id = s.current_class_id) DESC NULLS LAST,
+			         ay.is_current DESC, ay.starts_on DESC
+			LIMIT 1
+		) cl ON TRUE
+		WHERE g.account_id = $1 AND s.status = 'active'
+		ORDER BY s.last_name, s.first_name
+	`
+	rows, err := r.db.Query(ctx, query, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	children := make([]entity.StudentProfile, 0)
+	for rows.Next() {
+		var profile entity.StudentProfile
+		var guardianName *string
+		var guardianPhone, guardianEmail, guardianOccupation, guardianAddress *string
+		var guardianRelationship *string
+		err := rows.Scan(
+			&profile.ID, &profile.StudentCode, &profile.FirstName, &profile.LastName,
+			&profile.DateOfBirth, &profile.Gender, &profile.Address, &profile.Status,
+			&profile.SchoolName, &profile.SchoolType, &profile.DistrictName,
+			&profile.ClassName, &profile.ClassYearName, &guardianName, &guardianPhone,
+			&guardianEmail, &guardianRelationship, &guardianOccupation, &guardianAddress,
+		)
+		if err != nil {
+			return nil, err
+		}
+		profile.FullName = profile.LastName + " " + profile.FirstName
+		if guardianName != nil {
+			relationship := "guardian"
+			if guardianRelationship != nil {
+				relationship = *guardianRelationship
+			}
+			profile.Guardian = &entity.StudentGuardian{
+				FullName: *guardianName, Phone: guardianPhone, Email: guardianEmail,
+				Relationship: relationship, Occupation: guardianOccupation, Address: guardianAddress,
+			}
+		}
+		children = append(children, profile)
+	}
+	return children, rows.Err()
+}
+
+func (r *studentRepository) ListApplicationsByStudent(ctx context.Context, studentID uuid.UUID) ([]entity.StudentApplication, error) {
+	rows, err := r.db.Query(ctx, applicationSelect+` WHERE a.student_id = $1 ORDER BY a.created_at DESC`, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	applications := make([]entity.StudentApplication, 0)
+	for rows.Next() {
+		application, err := scanStudentApplication(rows)
+		if err != nil {
+			return nil, err
+		}
+		applications = append(applications, application)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i := range applications {
+		if err := r.loadApplicationChoices(ctx, &applications[i]); err != nil {
+			return nil, err
+		}
+	}
+	return applications, nil
+}
+
+func (r *studentRepository) GetApplicationByStudent(ctx context.Context, studentID, applicationID uuid.UUID) (*entity.StudentApplication, error) {
+	application, err := scanStudentApplication(r.db.QueryRow(
+		ctx, applicationSelect+` WHERE a.student_id = $1 AND a.id = $2`, studentID, applicationID,
+	))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrApplicationNotFound
+		}
+		return nil, err
+	}
+	if err := r.loadApplicationChoices(ctx, &application); err != nil {
+		return nil, err
+	}
+	return &application, nil
+}
+
+func (r *studentRepository) CreateApplicationForStudent(
+	ctx context.Context,
+	studentID, accountID, examID uuid.UUID,
+	choices []StudentApplicationChoiceInput,
+) (*entity.StudentApplication, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var currentSchoolName *string
+	err = tx.QueryRow(ctx, `
+		SELECT sch.school_name
+		FROM admissions.students s
+		LEFT JOIN admissions.schools sch ON sch.id = s.current_school_id
+		WHERE s.id = $1
+		FOR SHARE OF s
+	`, studentID).Scan(&currentSchoolName)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrStudentNotFound
+		}
+		return nil, err
+	}
+
+	var examExists bool
+	err = tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM admissions.entrance_exams e
+			WHERE e.id = $1
+			  AND e.status IN ('published', 'open')
+			  AND (e.application_opens_at IS NULL OR e.application_opens_at <= NOW())
+			  AND (e.application_closes_at IS NULL OR e.application_closes_at > NOW())
+		)
+	`, examID).Scan(&examExists)
+	if err != nil {
+		return nil, err
+	}
+	if !examExists {
+		return nil, ErrExamUnavailable
+	}
+
+	code := fmt.Sprintf("HS%d-%s", time.Now().Year(), strings.ToUpper(uuid.NewString()))
+	var application entity.StudentApplication
+	err = tx.QueryRow(ctx, `
+		INSERT INTO admissions.applications (
+			application_no, exam_id, student_id, submitted_by_account_id,
+			status, current_school_name, submitted_at
+		)
+		VALUES ($1, $2, $3, $4, 'submitted', $5, NOW())
+		RETURNING id, application_no, exam_id, status, current_school_name,
+		          submitted_at, created_at
+	`, code, examID, studentID, accountID, currentSchoolName).Scan(
+		&application.ID, &application.ApplicationNo, &application.ExamID,
+		&application.Status, &application.CurrentSchoolName, &application.SubmittedAt,
+		&application.CreatedAt,
+	)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, ErrApplicationExists
+		}
+		return nil, err
+	}
+	for i, choice := range choices {
+		var validSchoolChoice bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM admissions.schools s
+				JOIN admissions.school_quotas q ON q.school_id = s.id
+				WHERE s.id = $1 AND q.exam_id = $2 AND q.program_code = $3
+				  AND s.is_active = TRUE
+			)
+		`, choice.SchoolID, examID, choice.ProgramCode).Scan(&validSchoolChoice); err != nil {
+			return nil, err
+		}
+		if !validSchoolChoice {
+			return nil, ErrInvalidSchoolChoice
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO admissions.application_choices (application_id, choice_number, school_id, program_code)
+			VALUES ($1, $2, $3, $4)
+		`, application.ID, i+1, choice.SchoolID, choice.ProgramCode)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO admissions.application_status_history
+			(application_id, from_status, to_status, changed_by_account_id)
+		VALUES ($1, NULL, 'submitted', $2)
+	`, application.ID, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return r.GetApplicationByStudent(ctx, studentID, application.ID)
+}
+
+func (r *studentRepository) ListResultsByStudent(ctx context.Context, studentID uuid.UUID) ([]entity.StudentAdmissionResult, error) {
+	rows, err := r.db.Query(ctx, resultSelect+` WHERE a.student_id = $1 AND ar.published_at IS NOT NULL ORDER BY ar.published_at DESC`, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	results := make([]entity.StudentAdmissionResult, 0)
+	for rows.Next() {
+		result, err := scanStudentResult(rows)
+		if err != nil {
+			return nil, err
+		}
+		results = append(results, result)
+	}
+	return results, rows.Err()
+}
+
+func (r *studentRepository) GetResultByStudent(ctx context.Context, studentID uuid.UUID, applicationNo string) (*entity.StudentAdmissionResult, error) {
+	result, err := scanStudentResult(r.db.QueryRow(
+		ctx, resultSelect+` WHERE a.student_id = $1 AND ar.published_at IS NOT NULL AND a.application_no = $2`, studentID, applicationNo,
+	))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrResultNotFound
+		}
+		return nil, err
+	}
+	return &result, nil
 }

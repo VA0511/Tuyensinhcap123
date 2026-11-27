@@ -6,6 +6,8 @@ import Header from './Header.vue'
 import Toast from '@/components/ui/Toast.vue'
 import type { NavItem } from '@/types/navigation'
 
+const props = defineProps<{ userName?: string }>()
+
 // Navigation config per role
 const navigationConfig: Record<string, NavItem[]> = {
   student: [
@@ -92,7 +94,7 @@ const roleLabels: Record<string, string> = {
 }
 
 const user = computed(() => ({
-  name: role.value === 'parent' ? 'Nguyễn Văn B' : role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : 'Nguyễn Văn A',
+  name: props.userName || (role.value === 'parent' ? 'Phụ huynh' : role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : 'Nguyễn Văn A'),
   email: role.value === 'parent' ? 'parent@example.com' : role.value === 'districtadmin' ? 'district@example.com' : role.value === 'schooladmin' ? 'school@example.com' : role.value === 'departmentadmin' ? 'department@example.com' : role.value === 'provinceadmin' ? 'province@example.com' : 'student@example.com',
   avatar: null,
   role: roleLabels[role.value] || 'Học sinh'

@@ -1,13 +1,28 @@
 <template>
-  <PageLayout :title="pageTitle" :subtitle="pageDescription">
+  <PageLayout :title="pageTitle" :subtitle="pageDescription" :user-name="parentName">
+    <Alert v-if="loadError" type="error" title="Không tải được dữ liệu">{{ loadError }}</Alert>
+    <p v-else-if="loading" class="parent-empty-state" role="status">Đang tải thông tin học sinh...</p>
+    <template v-else>
+      <div v-if="children.length > 1" class="parent-child-picker">
+        <label for="parent-child-select">Học sinh</label>
+        <select id="parent-child-select" v-model="selectedChildId" @change="loadChildData(selectedChildId)">
+          <option v-for="child in children" :key="child.id" :value="child.id">{{ child.full_name }}</option>
+        </select>
+      </div>
+      <Alert v-if="!children.length" type="info" title="Chưa có học sinh liên kết">
+        Tài khoản này chưa được liên kết với hồ sơ học sinh. Vui lòng liên hệ đơn vị tuyển sinh.
+      </Alert>
+      <template v-else>
     <template v-if="route.name === 'parent-dashboard'">
       <section class="parent-dashboard__hero" aria-labelledby="parent-welcome-title">
         <Card variant="elevated" padding="lg" class="parent-dashboard__welcome-card">
           <div class="parent-dashboard__welcome-content">
             <Badge variant="brand" size="sm" class="parent-dashboard__badge">PHỤ HUYNH</Badge>
-            <h1 id="parent-welcome-title" class="parent-dashboard__welcome-title">Xin chào, Nguyễn Văn B</h1>
+            <h1 id="parent-welcome-title" class="parent-dashboard__welcome-title">Xin chào, {{ parentName }}</h1>
             <p class="parent-dashboard__welcome-description">
-              Con: <strong>Nguyễn Văn A</strong> • Lớp 9A1 • THCS Lê Lợi
+              Học sinh: <strong>{{ childDisplay?.full_name }}</strong>
+              <span v-if="childDisplay?.class_name"> • {{ childDisplay.class_name }}</span>
+              <span v-if="childDisplay?.school_name"> • {{ childDisplay.school_name }}</span>
             </p>
             <div class="parent-dashboard__actions">
               <Button variant="primary" size="lg" icon="DocumentPlusIcon" @click="router.push('/parent/admission')">
@@ -41,42 +56,35 @@
           </div>
           <Card variant="elevated" padding="none">
             <div class="parent-dashboard__applications">
-              <article v-for="app in applications" :key="app.id" class="parent-dashboard__application">
+              <article v-for="app in applications.slice(0, 4)" :key="app.applicationId" class="parent-dashboard__application">
                 <div class="parent-dashboard__application-main">
                   <Badge :variant="app.statusVariant" size="sm" :dot="true">{{ app.status }}</Badge>
-                  <h3>{{ app.school }}</h3>
-                  <p>Nguyện vọng {{ app.wish }} • Nộp ngày {{ app.submitted }}</p>
+                  <h3>{{ app.examName }}</h3>
+                  <p>{{ app.id }} • {{ app.choicesSummary }} • Nộp ngày {{ app.submitted }}</p>
                 </div>
-                <Button variant="ghost" size="sm" @click="viewApplication(app.id)">Chi tiết</Button>
+                <Button variant="ghost" size="sm" @click="router.push('/parent/applications')">Hồ sơ</Button>
               </article>
+              <p v-if="!applications.length" class="parent-empty-state">Chưa có hồ sơ tuyển sinh.</p>
             </div>
           </Card>
         </section>
 
-        <section class="parent-dashboard__section" aria-labelledby="notifications-title">
+        <section class="parent-dashboard__section" aria-labelledby="results-title">
           <div class="parent-dashboard__section-header">
-            <h2 id="notifications-title" class="parent-dashboard__section-title">Thông báo mới</h2>
-            <Button variant="ghost" size="sm" @click="router.push('/parent/notifications')">Xem tất cả</Button>
+            <h2 id="results-title" class="parent-dashboard__section-title">Kết quả tuyển sinh</h2>
+            <Button variant="ghost" size="sm" @click="router.push('/parent/result')">Xem kết quả</Button>
           </div>
           <Card variant="elevated" padding="none">
-            <div class="parent-dashboard__notifications">
-              <button
-                v-for="notification in notifications"
-                :key="notification.id"
-                type="button"
-                class="parent-dashboard__notification"
-                :class="{ 'parent-dashboard__notification--unread': !notification.read }"
-                @click="markRead(notification.id)"
-              >
-                <div class="parent-dashboard__notification-icon">
-                  <BellIcon class="icon" aria-hidden="true" />
+            <div class="parent-dashboard__applications">
+              <article v-for="result in results.slice(0, 3)" :key="result.application_id" class="parent-dashboard__application">
+                <div class="parent-dashboard__application-main">
+                  <Badge variant="success" size="sm" :dot="true">Đã công bố</Badge>
+                  <h3>{{ result.admitted_school_name || result.result_code }}</h3>
+                  <p>{{ result.application_no }} • {{ result.exam_name }}</p>
                 </div>
-                <div>
-                  <h3>{{ notification.title }}</h3>
-                  <p>{{ notification.message }}</p>
-                  <time>{{ notification.time }}</time>
-                </div>
-              </button>
+                <strong v-if="result.total_score != null">{{ result.total_score }}</strong>
+              </article>
+              <p v-if="!results.length" class="parent-empty-state">Chưa có kết quả được công bố.</p>
             </div>
           </Card>
         </section>
@@ -87,60 +95,52 @@
       <template v-if="route.name === 'parent-profile'">
         <div class="parent-page__grid">
           <Card variant="elevated" padding="lg" class="parent-profile__card">
-            <Avatar :name="child.name" size="xl" status="online" />
-            <h2>{{ child.name }}</h2>
-            <p>{{ child.code }}</p>
+            <Avatar :name="childDisplay?.full_name || ''" size="xl" />
+            <h2>{{ childDisplay?.full_name }}</h2>
+            <p>{{ childDisplay?.student_code }}</p>
             <dl class="parent-profile__info">
-              <div><dt>Ngày sinh</dt><dd>{{ child.dob }}</dd></div>
-              <div><dt>Giới tính</dt><dd>{{ child.gender }}</dd></div>
-              <div><dt>Trường</dt><dd>{{ child.school }}</dd></div>
-              <div><dt>Lớp</dt><dd>{{ child.className }}</dd></div>
-              <div><dt>Phụ huynh</dt><dd>{{ child.parent }}</dd></div>
-              <div><dt>Liên hệ</dt><dd>{{ child.phone }}</dd></div>
+              <div><dt>Ngày sinh</dt><dd>{{ formatDate(childDisplay?.date_of_birth) }}</dd></div>
+              <div><dt>Giới tính</dt><dd>{{ childDisplay?.gender || '—' }}</dd></div>
+              <div><dt>Trường</dt><dd>{{ childDisplay?.school_name || '—' }}</dd></div>
+              <div><dt>Lớp</dt><dd>{{ childDisplay?.class_name || '—' }}</dd></div>
+              <div><dt>Phụ huynh</dt><dd>{{ childDisplay?.guardian?.full_name || '—' }}</dd></div>
+              <div><dt>Liên hệ</dt><dd>{{ childDisplay?.guardian?.phone || childDisplay?.guardian?.email || '—' }}</dd></div>
             </dl>
-            <Button variant="primary" icon="UserCircleIcon" @click="editingProfile = true">Cập nhật hồ sơ</Button>
           </Card>
           <Card variant="outlined" padding="lg">
             <h2 class="parent-page__title">Tiến trình tuyển sinh</h2>
             <div class="parent-profile__timeline">
-              <div v-for="step in profileSteps" :key="step.title" class="parent-profile__step">
-                <span :class="{ 'parent-profile__step--done': step.done }"></span>
-                <div><h3>{{ step.title }}</h3><p>{{ step.detail }}</p></div>
+              <div v-for="app in applications" :key="app.applicationId" class="parent-profile__step">
+                <span :class="{ 'parent-profile__step--done': app.status === 'Đã duyệt' }"></span>
+                <div><h3>{{ app.examName }}</h3><p>{{ app.status }} • {{ app.id }}</p></div>
               </div>
+              <p v-if="!applications.length" class="parent-empty-state">Chưa có hồ sơ tuyển sinh.</p>
             </div>
           </Card>
         </div>
       </template>
 
       <template v-else-if="route.name === 'parent-result'">
-        <Card variant="elevated" padding="lg" class="parent-result">
-          <Badge variant="success" size="md" :dot="true">Kết quả chính thức</Badge>
-          <h2>Nguyễn Văn A trúng tuyển</h2>
-          <p class="parent-result__school">THPT Chuyên Phan Bội Châu</p>
-          <dl class="parent-result__details">
-            <div><dt>Mã hồ sơ</dt><dd>HS-2026-001</dd></div>
-            <div><dt>Nguyện vọng</dt><dd>Nguyện vọng 1</dd></div>
-            <div><dt>Điểm xét tuyển</dt><dd>32.5</dd></div>
-            <div><dt>Trạng thái</dt><dd>Trúng tuyển</dd></div>
-          </dl>
-          <Button variant="primary" icon="DocumentListIcon" @click="downloadResult">Tải giấy báo trúng tuyển</Button>
-        </Card>
+        <div class="parent-results">
+          <Card v-for="result in results" :key="result.application_id" variant="elevated" padding="lg" class="parent-result">
+            <Badge variant="success" size="md" :dot="true">Kết quả đã công bố</Badge>
+            <h2>{{ childDisplay?.full_name }} · {{ result.result_code }}</h2>
+            <p class="parent-result__school">{{ result.admitted_school_name || 'Chưa có trường trúng tuyển' }}</p>
+            <dl class="parent-result__details">
+              <div><dt>Mã hồ sơ</dt><dd>{{ result.application_no }}</dd></div>
+              <div><dt>Kỳ tuyển sinh</dt><dd>{{ result.exam_name }}</dd></div>
+              <div v-if="result.total_score != null"><dt>Điểm xét tuyển</dt><dd>{{ result.total_score }}</dd></div>
+              <div v-if="result.admitted_program_code"><dt>Chương trình</dt><dd>{{ result.admitted_program_code }}</dd></div>
+            </dl>
+          </Card>
+          <p v-if="!results.length" class="parent-empty-state">Chưa có kết quả được công bố cho {{ childDisplay?.full_name }}.</p>
+        </div>
       </template>
 
       <template v-else-if="route.name === 'parent-notifications'">
         <Card variant="elevated" padding="none">
           <div class="parent-list">
-            <button v-for="notification in notifications" :key="notification.id" type="button" class="parent-list__item" @click="markRead(notification.id)">
-              <div class="parent-list__icon"><BellIcon class="icon" aria-hidden="true" /></div>
-              <div class="parent-list__content">
-                <h3>{{ notification.title }}</h3>
-                <p>{{ notification.message }}</p>
-              </div>
-              <div class="parent-list__meta">
-                <Badge v-if="!notification.read" variant="brand" size="xs">Mới</Badge>
-                <time>{{ notification.time }}</time>
-              </div>
-            </button>
+            <p class="parent-empty-state">Chưa có thông báo tuyển sinh mới.</p>
           </div>
         </Card>
       </template>
@@ -189,120 +189,175 @@
             <article v-for="app in filteredApplications" :key="app.id" class="parent-list__item">
               <div class="parent-list__icon"><DocumentListIcon class="icon" aria-hidden="true" /></div>
               <div class="parent-list__content">
-                <h3>{{ app.school }}</h3>
-                <p>{{ app.id }} • Nguyện vọng {{ app.wish }} • Nộp {{ app.submitted }}</p>
+                <h3>{{ app.examName }}</h3>
+                <p>{{ app.id }} • {{ app.choicesSummary }} • Nộp {{ app.submitted }}</p>
               </div>
               <div class="parent-list__meta">
                 <Badge :variant="app.statusVariant" size="sm" :dot="true">{{ app.status }}</Badge>
-                <Button variant="ghost" size="sm" @click="viewApplication(app.id)">Chi tiết</Button>
+                <Button variant="ghost" size="sm" @click="router.push('/parent/applications')">Hồ sơ</Button>
               </div>
             </article>
           </div>
         </Card>
       </template>
     </section>
+      </template>
+    </template>
   </PageLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Avatar from '@/components/ui/Avatar.vue'
+import Alert from '@/components/ui/Alert.vue'
 import {
-  BellIcon,
   DocumentPlusIcon,
   DocumentListIcon,
   MagnifyingGlassIcon,
   AwardIcon,
   ClockIcon,
-  ShieldCheckIcon,
-  UserCircleIcon,
-  EnvelopeIcon
+  ShieldCheckIcon
 } from '@/components/ui/icons'
+import { useToast } from '@/composables/useToast'
+import { parentApi, type StudentProfile, type StudentApplication, type StudentAdmissionResult } from '@/services/api'
 
 const route = useRoute()
 const router = useRouter()
+const { error } = useToast()
 const pageTitle = computed(() => String(route.meta.title ?? 'Tổng quan'))
 const pageDescription = computed(() => String(route.meta.description ?? 'Theo dõi hồ sơ tuyển sinh của con.'))
 
-const applications = ref([
-  { id: 'HS-2026-001', school: 'THPT Chuyên Phan Bội Châu', wish: 1, submitted: '20/05/2026', status: 'Chờ duyệt', statusVariant: 'warning' as const },
-  { id: 'HS-2026-002', school: 'THPT Hà Nội - Amsterdam', wish: 2, submitted: '18/05/2026', status: 'Đã duyệt', statusVariant: 'success' as const }
-])
+const loading = ref(true)
+const loadError = ref('')
+
+// Children data
+const children = ref<StudentProfile[]>([])
+const selectedChildId = ref<string>('')
+
+const childApplications = ref<Record<string, StudentApplication[]>>({})
+const childResults = ref<Record<string, StudentAdmissionResult[]>>({})
+
 const applicationSearch = ref('')
-const filteredApplications = computed(() => {
-  const query = applicationSearch.value.trim().toLowerCase()
-  if (!query) return applications.value
-  return applications.value.filter(app => `${app.id} ${app.school} ${app.status}`.toLowerCase().includes(query))
-})
-
-const notifications = ref([
-  { id: 1, title: 'Kết quả tuyển sinh', message: 'Nguyễn Văn A trúng tuyển THPT Chuyên Phan Bội Châu.', time: '2 giờ trước', read: false },
-  { id: 2, title: 'Hồ sơ được duyệt', message: 'Hồ sơ HS-2026-002 đã được Phòng GD&ĐT duyệt.', time: '1 ngày trước', read: false },
-  { id: 3, title: 'Thông báo nhập học', message: 'Thông báo nhập học năm học 2026-2027 đã được phát hành.', time: '3 ngày trước', read: true }
-])
-
-const quickStats = [
-  { label: 'Hồ sơ đã nộp', value: 2, icon: DocumentListIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
-  { label: 'Trúng tuyển', value: 1, icon: AwardIcon, color: 'var(--color-success-700)', bg: 'var(--color-success-50)' },
-  { label: 'Đang xử lý', value: 1, icon: ClockIcon, color: 'var(--color-warning-700)', bg: 'var(--color-warning-50)' },
-  { label: 'Thông báo mới', value: 2, icon: BellIcon, color: 'var(--color-info-700)', bg: 'var(--color-info-50)' }
-]
-
-const child = {
-  name: 'Nguyễn Văn A',
-  code: 'HS12345',
-  dob: '12/05/2011',
-  gender: 'Nam',
-  school: 'THCS Lê Lợi',
-  className: '9A1',
-  parent: 'Nguyễn Văn B',
-  phone: '09xx xxx xxx'
-}
-
-const profileSteps = [
-  { title: 'Hoàn tất hồ sơ', detail: 'Thông tin học sinh đã được xác nhận.', done: true },
-  { title: 'Nộp nguyện vọng', detail: 'Đã nộp 2 hồ sơ đăng ký.', done: true },
-  { title: 'Chờ xét tuyển', detail: 'Phòng GD&ĐT đang xử lý hồ sơ.', done: true },
-  { title: 'Nhập học', detail: 'Chờ xác nhận nhập học chính thức.', done: false }
-]
-
-const faqs = [
-  { question: 'Cách bổ sung hồ sơ tuyển sinh?', answer: 'Mở Hồ sơ đã nộp, chọn hồ sơ cần bổ sung và tải tài liệu theo danh sách yêu cầu.' },
-  { question: 'Khi nào công bố kết quả?', answer: 'Kết quả được công bố trên mục Tra cứu kết quả sau khi Phòng GD&ĐT hoàn tất xét tuyển.' },
-  { question: 'Có thể thay đổi nguyện vọng sau khi nộp?', answer: 'Việc thay đổi phụ thuộc thời hạn điều chỉnh của kỳ tuyển sinh. Vui lòng liên hệ trường hoặc Phòng GD&ĐT.' }
-]
-
-const editingProfile = ref(false)
 const supportSubject = ref('')
 const supportMessage = ref('')
+const faqs = [
+  { question: 'Hồ sơ của con được lấy từ đâu?', answer: 'Thông tin hiển thị từ hồ sơ học sinh được liên kết với tài khoản phụ huynh.' },
+  { question: 'Khi nào kết quả xuất hiện?', answer: 'Kết quả chỉ hiển thị sau khi đơn vị tuyển sinh công bố.' },
+  { question: 'Không thấy học sinh cần theo dõi?', answer: 'Liên hệ đơn vị tuyển sinh để kiểm tra liên kết phụ huynh với hồ sơ học sinh.' },
+]
 
-const markRead = (id: number) => {
-  const item = notifications.value.find(notification => notification.id === id)
-  if (item) item.read = true
+// Format date helper
+const formatDate = (value?: string | null, withTime = false) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  return date.toLocaleString('vi-VN', withTime
+    ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+    : { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
-const viewApplication = (id: string) => {
-  router.push('/parent/applications')
+// Transform application for UI
+const transformApplication = (app: StudentApplication) => {
+  const statuses: Record<string, { variant: 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand'; label: string }> = {
+    draft: { variant: 'default', label: 'Bản nháp' },
+    submitted: { variant: 'warning', label: 'Đã nộp' },
+    under_review: { variant: 'warning', label: 'Đang xử lý' },
+    needs_correction: { variant: 'info', label: 'Cần bổ sung' },
+    approved: { variant: 'success', label: 'Đã duyệt' },
+    rejected: { variant: 'error', label: 'Từ chối' },
+    withdrawn: { variant: 'error', label: 'Đã rút' }
+  }
+  const statusConfig = statuses[app.status] || { variant: 'default' as const, label: app.status }
+  return {
+    id: app.application_no,
+    applicationId: app.id,
+    examName: app.exam_name,
+    choicesSummary: app.choices.map(item => `${item.choice_number}. ${item.school_name}`).join(' · ') || 'Chưa có nguyện vọng',
+    submitted: formatDate(app.submitted_at || app.created_at),
+    status: statusConfig.label,
+    statusVariant: statusConfig.variant,
+  }
 }
 
-const downloadResult = () => {
-  window.print()
+// Quick stats computed from real data
+const quickStats = computed(() => {
+  const childApps = childApplications.value[selectedChildId.value] || []
+  const childAdmissions = childResults.value[selectedChildId.value] || []
+  const submittedCount = childApps.length
+  const approvedCount = childApps.filter(a => a.status === 'approved').length
+  const pendingCount = childApps.filter(a => a.status === 'submitted' || a.status === 'under_review').length
+  const resultCount = childAdmissions.length
+  return [
+    { label: 'Hồ sơ đã nộp', value: submittedCount, icon: DocumentListIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
+    { label: 'Đã duyệt', value: approvedCount, icon: ShieldCheckIcon, color: 'var(--color-success-700)', bg: 'var(--color-success-50)' },
+    { label: 'Đang xử lý', value: pendingCount, icon: ClockIcon, color: 'var(--color-warning-700)', bg: 'var(--color-warning-50)' },
+    { label: 'Kết quả', value: resultCount, icon: AwardIcon, color: 'var(--color-accent-700)', bg: 'var(--color-accent-50)' }
+  ]
+})
+
+// Filtered applications for applications page
+const filteredApplications = computed(() => {
+  const allApps = applications.value
+  const query = applicationSearch.value.trim().toLowerCase()
+  if (!query) return allApps
+  return allApps.filter(app => `${app.id} ${app.examName} ${app.choicesSummary} ${app.status}`.toLowerCase().includes(query))
+})
+
+const childDisplay = computed(() => {
+  if (!selectedChildId.value) return null
+  return children.value.find(c => c.id === selectedChildId.value) || null
+})
+const parentName = computed(() => childDisplay.value?.guardian?.full_name || 'Phụ huynh')
+const applications = computed(() => (childApplications.value[selectedChildId.value] || []).map(transformApplication))
+const results = computed(() => childResults.value[selectedChildId.value] || [])
+
+onMounted(async () => {
+  try {
+    children.value = await parentApi.getChildren()
+    const firstChild = children.value[0]
+    if (firstChild) {
+      selectedChildId.value = firstChild.id
+      await loadChildData(selectedChildId.value)
+    }
+  } catch {
+    loadError.value = 'Không thể tải danh sách học sinh liên kết.'
+    error('Không tải được dữ liệu', loadError.value)
+  } finally {
+    loading.value = false
+  }
+})
+
+const loadChildData = async (studentId: string) => {
+  selectedChildId.value = studentId
+  loadError.value = ''
+  try {
+    const [apps, admissions] = await Promise.all([
+      parentApi.listChildApplications(studentId),
+      parentApi.listChildResults(studentId)
+    ])
+    childApplications.value[studentId] = apps
+    childResults.value[studentId] = admissions
+  } catch {
+    loadError.value = 'Không thể tải hồ sơ hoặc kết quả của học sinh đã chọn.'
+    error('Không tải được dữ liệu', loadError.value)
+  }
 }
 
 const submitSupport = () => {
-  supportSubject.value = ''
-  supportMessage.value = ''
-  window.alert('Yêu cầu hỗ trợ đã được gửi.')
+  error('Chưa thể gửi yêu cầu', 'Kênh hỗ trợ trực tuyến chưa được kết nối.')
 }
 </script>
 
 <style scoped>
 .parent-dashboard__hero { margin-bottom: var(--space-6); }
+.parent-child-picker { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-5); }
+.parent-child-picker label { color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.parent-child-picker select { min-height: 44px; min-width: min(320px, 100%); padding: 0 var(--space-3); border: 1px solid var(--color-border-primary); border-radius: var(--radius-lg); background: var(--color-bg-secondary); color: var(--color-text-primary); font: inherit; }
+.parent-empty-state { margin: 0; padding: var(--space-5); color: var(--color-text-secondary); text-align: center; }
 .parent-dashboard__welcome-card { position: relative; overflow: hidden; }
 .parent-dashboard__welcome-card::before {
   content: '';
@@ -334,15 +389,6 @@ const submitSupport = () => {
 .parent-dashboard__application:hover { background: var(--color-bg-tertiary); }
 .parent-dashboard__application h3 { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-base); color: var(--color-text-primary); }
 .parent-dashboard__application p { margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary); }
-.parent-dashboard__notifications { padding: var(--space-2); }
-.parent-dashboard__notification { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--space-3); width: 100%; padding: var(--space-4); text-align: left; border: 0; border-left: 3px solid transparent; border-radius: var(--radius-lg); background: transparent; cursor: pointer; }
-.parent-dashboard__notification:hover { background: var(--color-bg-tertiary); }
-.parent-dashboard__notification--unread { border-left-color: var(--color-brand-500); background: var(--color-brand-50); }
-.parent-dashboard__notification-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-lg); background: var(--color-brand-100); color: var(--color-brand-700); }
-.parent-dashboard__notification-icon .icon { width: 20px; height: 20px; }
-.parent-dashboard__notification h3 { margin: 0 0 var(--space-1); font-size: var(--text-sm); color: var(--color-text-primary); }
-.parent-dashboard__notification p { margin: 0 0 var(--space-1); font-size: var(--text-sm); color: var(--color-text-secondary); }
-.parent-dashboard__notification time { font-size: var(--text-xs); color: var(--color-text-tertiary); }
 .parent-page { animation: fadeSlideUp var(--duration-slow) var(--ease-out) both; }
 .parent-page__grid { display: grid; grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.25fr); gap: var(--space-6); }
 .parent-page__title { margin: 0 0 var(--space-5); font-size: var(--text-lg); color: var(--color-text-primary); }
@@ -404,6 +450,8 @@ button.parent-list__item { cursor: pointer; }
   .parent-page__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
+  .parent-child-picker { align-items: stretch; flex-direction: column; }
+  .parent-child-picker select { width: 100%; }
   .parent-dashboard__stats, .parent-page__stats, .parent-profile__info, .parent-result__details { grid-template-columns: 1fr; }
   .parent-dashboard__actions, .parent-page__toolbar { flex-direction: column; align-items: stretch; }
   .parent-dashboard__actions :deep(.btn), .parent-page__toolbar :deep(.btn) { width: 100%; }

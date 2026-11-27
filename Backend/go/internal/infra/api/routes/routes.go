@@ -58,6 +58,21 @@ func RegisterStudentRoutes(api *echo.Group, studentHandler *handlers.StudentHand
 	students.GET("/results/:applicationNo", studentHandler.GetResult)
 }
 
+func RegisterParentRoutes(api *echo.Group, parentHandler *handlers.ParentHandler) {
+	parents := api.Group("/parents")
+	parents.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+	parents.Use(middleware.RequireRole("parent"))
+
+	parents.GET("/children", parentHandler.GetChildren)
+	parents.GET("/children/:studentId", parentHandler.GetChildProfile)
+	parents.GET("/children/:studentId/applications", parentHandler.ListChildApplications)
+	parents.POST("/children/:studentId/applications", parentHandler.CreateChildApplication)
+	parents.GET("/children/:studentId/applications/:id", parentHandler.GetChildApplication)
+	parents.GET("/children/:studentId/results", parentHandler.ListChildResults)
+	parents.GET("/children/:studentId/results/:applicationNo", parentHandler.GetChildResult)
+	parents.GET("/admission-options", parentHandler.GetAdmissionOptions)
+}
+
 func getJWTSecret() string {
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {

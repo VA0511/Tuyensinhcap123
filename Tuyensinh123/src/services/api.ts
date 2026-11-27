@@ -355,6 +355,56 @@ export const studentApi = {
   },
 }
 
+// Parent-facing APIs; all records are scoped to the authenticated parent's children.
+export const parentApi = {
+  async getChildren(): Promise<StudentProfile[]> {
+    const response = await apiClient.get<StudentProfile[]>('/parents/children')
+    return response.data
+  },
+
+  async getChildProfile(studentId: string): Promise<StudentProfile> {
+    const response = await apiClient.get<StudentProfile>(`/parents/children/${encodeURIComponent(studentId)}`)
+    return response.data
+  },
+
+  async listChildApplications(studentId: string): Promise<StudentApplication[]> {
+    const response = await apiClient.get<StudentApplication[]>(`/parents/children/${encodeURIComponent(studentId)}/applications`)
+    return response.data
+  },
+
+  async getChildApplication(studentId: string, id: string): Promise<StudentApplication> {
+    const response = await apiClient.get<StudentApplication>(`/parents/children/${encodeURIComponent(studentId)}/applications/${encodeURIComponent(id)}`)
+    return response.data
+  },
+
+  async createChildApplication(studentId: string, data: {
+    exam_id: string
+    choices: Array<{ school_id: string; program_code: string }>
+  }): Promise<StudentApplication> {
+    const response = await apiClient.post<StudentApplication>(`/parents/children/${encodeURIComponent(studentId)}/applications`, data)
+    return response.data
+  },
+
+  async listChildResults(studentId: string): Promise<StudentAdmissionResult[]> {
+    const response = await apiClient.get<StudentAdmissionResult[]>(`/parents/children/${encodeURIComponent(studentId)}/results`)
+    return response.data
+  },
+
+  async getChildResult(studentId: string, applicationNo: string): Promise<StudentAdmissionResult> {
+    const response = await apiClient.get<StudentAdmissionResult>(
+      `/parents/children/${encodeURIComponent(studentId)}/results/${encodeURIComponent(applicationNo)}`
+    )
+    return response.data
+  },
+
+  async getAdmissionOptions(examId?: string): Promise<StudentAdmissionOptions> {
+    const response = await apiClient.get<StudentAdmissionOptions>('/parents/admission-options', {
+      params: examId ? { exam_id: examId } : undefined,
+    })
+    return response.data
+  },
+}
+
 // Health check
 export const healthApi = {
   async check(): Promise<{ status: string }> {
