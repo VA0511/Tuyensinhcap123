@@ -1,559 +1,185 @@
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
-import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
-import Stepper from '@/components/ui/Stepper.vue'
-import FileUpload from '@/components/ui/FileUpload.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Alert from '@/components/ui/Alert.vue'
+import { studentApi, type StudentApplication, type StudentAdmissionOptions } from '@/services/api'
 import { useToast } from '@/composables/useToast'
-import { DocumentPlusIcon, CheckCircleIcon, ArrowRightIcon, UploadIcon, XIcon, AlertCircleIcon, InfoIcon, ArrowLeftIcon, UserIcon, UsersIcon, BadgeCheckIcon, ImageIcon, FileIcon, FileTextIcon, PhoneIcon, MapPinIcon, BuildingOfficeIcon, GraduationCapIcon, CalendarIcon, UserCircleIcon, ChevronRightIcon, ChevronLeftIcon } from '@/components/ui/icons'
+import { BuildingOfficeIcon, CalendarIcon, CheckCircleIcon, DocumentPlusIcon, GraduationCapIcon, UserCircleIcon } from '@/components/ui/icons'
 
 const router = useRouter()
-const { success, error, warning } = useToast()
+const { success, error } = useToast()
+const options = ref<StudentAdmissionOptions>({ exams: [], schools: [] })
+const examId = ref<string | null>(null)
+const schoolChoice = ref<string | null>(null)
+const loadingOptions = ref(true)
+const loadingSchools = ref(false)
+const submitting = ref(false)
+const loadError = ref('')
+const submitError = ref('')
+const submittedApplication = ref<StudentApplication | null>(null)
 
-// Step configuration
-const steps = [
-  { id: 'location', label: 'Chọn địa điểm', description: 'Tỉnh/Thành phố, năm học, cấp học', icon: 'MapPinIcon' },
-  { id: 'school', label: 'Chọn trường', description: 'Trường nguyện vọng 1', icon: 'BuildingOfficeIcon' },
-  { id: 'student', label: 'Thông tin HS', description: 'Họ tên, CCCD, ngày sinh, giới tính', icon: 'UserIcon' },
-  { id: 'parent', label: 'Phụ huynh', description: 'Thông tin liên hệ, giấy tờ đính kèm', icon: 'UsersIcon' }
-]
+const selectedExam = computed(() => options.value.exams.find(exam => exam.id === examId.value))
+const examOptions = computed(() => options.value.exams.map((exam) => ({
+  value: exam.id,
+  label: `${exam.exam_name} · ${exam.academic_year_name}`,
+})))
+const schoolOptions = computed(() => options.value.schools.map((school, index) => ({
+  value: String(index),
+  label: `${school.school_name} · ${school.program_name} · ${school.district_name || school.school_type}`,
+})))
+const formatDate = (value?: string | null) => value
+  ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  : '—'
 
-const currentStep = ref('location')
-const currentStepIndex = computed(() => steps.findIndex(s => s.id === currentStep.value))
-
-// Form data
-const formData = reactive({
-  // Step 1: Location
-  provinceCode: '',
-  schoolYear: '2026-2027',
-  educationLevel: '',
-
-  // Step 2: School
-  schoolId: '',
-
-  // Step 3: Student
-  fullName: '',
-  studentCode: '',
-  dob: '',
-  gender: 'NAM',
-
-  // Step 4: Parent
-  parentName: '',
-  parentPhone: '',
-  documents: [] as File[]
-})
-
-// Validation errors
-const errors = reactive<Record<string, string>>({})
-
-// Mock data
-const provinces = ref([
-  { value: 'NA', label: 'Nghệ An', code: 'NA' },
-  { value: 'HN', label: 'Hà Nội', code: 'HN' },
-  { value: 'HP', label: 'Hải Phòng', code: 'HP' },
-  { value: 'DN', label: 'Đà Nẵng', code: 'DN' },
-  { value: 'HCM', label: 'TP. Hồ Chí Minh', code: 'HCM' }
-])
-
-const educationLevels = ref([
-  { value: 'MAM_NON', label: 'Mầm non' },
-  { value: 'CAP_1', label: 'Cấp 1 (Tiểu học)' },
-  { value: 'CAP_2', label: 'Cấp 2 (THCS)' },
-  { value: 'CAP_3', label: 'Cấp 3 (THPT)' }
-])
-
-const schoolYears = ref([
-  { value: '2026-2027', label: '2026 - 2027' },
-  { value: '2025-2026', label: '2025 - 2026' }
-])
-
-const schools = ref<Record<string, Array<{value: string, label: string}>>>({
-  'NA': [
-    { value: 'TH01', label: 'THPT Chuyên Phan Bội Châu' },
-    { value: 'TH02', label: 'THPT Chuyên Hồ Chí Minh' },
-    { value: 'TH03', label: 'THPT Lê Quý Đôn' },
-    { value: 'TH04', label: 'THPT Nguyễn Huệ' }
-  ],
-  'HN': [
-    { value: 'TH05', label: 'THPT Chuyên Hà Nội - Amsterdam' },
-    { value: 'TH06', label: 'THPT Chuyên Chu Văn An' },
-    { value: 'TH07', label: 'THPT Nguyễn Trãi' }
-  ],
-  'HP': [
-    { value: 'TH08', label: 'THPT Chuyên Trần Phú' },
-    { value: 'TH09', label: 'THPT Lê Hồng Phong' }
-  ]
-})
-
-const schoolList = computed(() => schools.value[formData.provinceCode] || [])
-
-const loading = ref(false)
-const submitSuccess = ref(false)
-
-// Validation rules per step
-const validateStep = (stepId: string): boolean => {
-  const newErrors: Record<string, string> = {}
-
-  switch (stepId) {
-    case 'location':
-      if (!formData.provinceCode) newErrors.provinceCode = 'Vui lòng chọn tỉnh/thành phố'
-      if (!formData.schoolYear) newErrors.schoolYear = 'Vui lòng chọn năm học'
-      if (!formData.educationLevel) newErrors.educationLevel = 'Vui lòng chọn cấp học'
-      break
-    case 'school':
-      if (!formData.schoolId) newErrors.schoolId = 'Vui lòng chọn trường nguyện vọng'
-      break
-    case 'student':
-      if (!formData.fullName.trim()) newErrors.fullName = 'Vui lòng nhập họ tên học sinh'
-      if (!formData.studentCode.trim()) newErrors.studentCode = 'Vui lòng nhập mã định danh/CCCD'
-      if (!formData.dob) newErrors.dob = 'Vui lòng chọn ngày sinh'
-      if (!formData.gender) newErrors.gender = 'Vui lòng chọn giới tính'
-      // Check age for high school
-      if (formData.dob && formData.educationLevel === 'CAP_3') {
-        const birthYear = new Date(formData.dob).getFullYear()
-        const currentYear = new Date().getFullYear()
-        const age = currentYear - birthYear
-        if (age < 14 || age > 18) newErrors.dob = 'Tuổi không phù hợp với cấp THPT (15-18 tuổi)'
-      }
-      break
-    case 'parent':
-      if (!formData.parentName.trim()) newErrors.parentName = 'Vui lòng nhập họ tên phụ huynh'
-      if (!formData.parentPhone.trim()) newErrors.parentPhone = 'Vui lòng nhập số điện thoại'
-      else if (!/^[0-9]{10,11}$/.test(formData.parentPhone)) newErrors.parentPhone = 'Số điện thoại không hợp lệ'
-      break
+onMounted(async () => {
+  try {
+    options.value = await studentApi.getAdmissionOptions()
+  } catch {
+    loadError.value = 'Không thể tải đợt tuyển sinh. Vui lòng thử tải lại trang.'
+  } finally {
+    loadingOptions.value = false
   }
+})
 
-  Object.assign(errors, newErrors)
-  return Object.keys(newErrors).length === 0
-}
+watch(examId, async (selectedExamId) => {
+  schoolChoice.value = null
+  options.value = { ...options.value, schools: [] }
+  if (!selectedExamId) return
 
-const nextStep = () => {
-  if (validateStep(currentStep.value)) {
-    const nextIndex = currentStepIndex.value + 1
-    if (nextIndex < steps.length) {
-      currentStep.value = steps[nextIndex].id
+  loadingSchools.value = true
+  loadError.value = ''
+  try {
+    const examOptions = await studentApi.getAdmissionOptions(selectedExamId)
+    if (examId.value === selectedExamId) {
+      options.value = examOptions
+    }
+  } catch {
+    if (examId.value === selectedExamId) {
+      loadError.value = 'Không thể tải trường và chương trình tuyển sinh cho đợt đã chọn.'
+    }
+  } finally {
+    if (examId.value === selectedExamId) {
+      loadingSchools.value = false
     }
   }
-}
-
-const prevStep = () => {
-  const prevIndex = currentStepIndex.value - 1
-  if (prevIndex >= 0) {
-    currentStep.value = steps[prevIndex].id
-  }
-}
-
-const goToStep = (stepId: string) => {
-  // Only allow going to previous steps or current
-  const targetIndex = steps.findIndex(s => s.id === stepId)
-  if (targetIndex <= currentStepIndex.value) {
-    currentStep.value = stepId
-  }
-}
-
-const handleFileUpload = (files: File[]) => {
-  formData.documents = [...formData.documents, ...files]
-}
-
-const removeDocument = (index: number) => {
-  formData.documents.splice(index, 1)
-}
+})
 
 const handleSubmit = async () => {
-  // Validate all steps
-  let allValid = true
-  for (const step of steps) {
-    if (!validateStep(step.id)) allValid = false
-  }
-
-  if (!allValid) {
-    error('Thông tin chưa đầy đủ', 'Vui lòng kiểm tra lại các bước còn thiếu')
-    // Go to first invalid step
-    for (const step of steps) {
-      if (!validateStep(step.id)) {
-        currentStep.value = step.id
-        break
-      }
-    }
+  submitError.value = ''
+  const selectedSchool = schoolChoice.value === null
+    ? undefined
+    : options.value.schools[Number(schoolChoice.value)]
+  if (!examId.value || !selectedSchool) {
+    submitError.value = 'Vui lòng chọn đợt tuyển sinh, trường và chương trình.'
     return
   }
 
-  loading.value = true
-
+  submitting.value = true
   try {
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500))
-
-    // Success
-    submitSuccess.value = true
-    success('Nộp hồ sơ thành công!', `Mã hồ sơ của bạn: HS${Date.now().toString().slice(-6)}`)
-
-    // Reset form after delay
-    setTimeout(() => {
-      submitSuccess.value = false
-      router.push('/student/dashboard')
-    }, 3000)
-  } catch (err) {
-    error('Nộp hồ sơ thất bại', 'Có lỗi xảy ra, vui lòng thử lại sau')
+    submittedApplication.value = await studentApi.createApplication({
+      exam_id: examId.value,
+      choices: [{ school_id: selectedSchool.id, program_code: selectedSchool.program_code }],
+    })
+    success('Nộp hồ sơ thành công', `Mã hồ sơ: ${submittedApplication.value.application_no}`)
+  } catch (requestError: any) {
+    submitError.value = requestError?.response?.data?.message || 'Không thể nộp hồ sơ. Vui lòng thử lại.'
+    error('Nộp hồ sơ thất bại', submitError.value)
   } finally {
-    loading.value = false
+    submitting.value = false
   }
-}
-
-const formatFileSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-const getDocumentIcon = (type: string) => {
-  if (type.includes('pdf')) return FileTextIcon
-  if (type.includes('image')) return ImageIcon
-  return FileIcon
 }
 </script>
 
 <template>
-  <PageLayout title="Đăng ký tuyển sinh" subtitle="Tạo hồ sơ xét tuyển mới cho năm học 2026-2027">
-    <template #default>
-      <!-- Progress Stepper -->
-      <section class="admission__stepper-section" aria-label="Quy trình đăng ký">
-        <Stepper :steps="steps" :current-step="currentStep" direction="horizontal" :clickable="true" @step-click="goToStep" />
-      </section>
-
-      <!-- Success State -->
-      <div v-if="submitSuccess" class="admission__success" role="status" aria-live="polite">
-        <div class="admission__success-icon">
-          <CheckCircleIcon class="icon" aria-hidden="true" />
+  <PageLayout title="Đăng ký tuyển sinh" subtitle="Chọn đợt tuyển sinh và trường nguyện vọng">
+    <div class="admission__form-container">
+      <Card variant="elevated" padding="lg" class="admission__card">
+        <div v-if="submittedApplication" class="admission__success" role="status" aria-live="polite">
+          <div class="admission__success-icon"><CheckCircleIcon class="icon" aria-hidden="true" /></div>
+          <h2 class="admission__success-title">Nộp hồ sơ thành công!</h2>
+          <p class="admission__success-desc">Hồ sơ đã được tiếp nhận và đang chờ xử lý.</p>
+          <div class="admission__success-code">{{ submittedApplication.application_no }}</div>
+          <Button variant="primary" size="lg" @click="router.push('/student/dashboard')" class="admission__success-btn">
+            Về trang tổng quan
+          </Button>
         </div>
-        <h2 class="admission__success-title">Nộp hồ sơ thành công!</h2>
-        <p class="admission__success-desc">Hồ sơ tuyển sinh của bạn đã được tiếp nhận. Mã hồ sơ sẽ được gửi qua email/SMS.</p>
-        <div class="admission__success-code">HS2026{{ Date.now().toString().slice(-6) }}</div>
-        <Button variant="primary" size="lg" @click="router.push('/student/dashboard')" class="admission__success-btn">
-          <ArrowRightIcon class="icon" aria-hidden="true" />
-          Về trang tổng quan
-        </Button>
-      </div>
 
-      <!-- Form Steps -->
-      <div v-else class="admission__form-container">
-        <Card variant="elevated" padding="lg" class="admission__card">
-          <!-- Step 1: Location -->
-          <div v-if="currentStep === 'location'" class="admission__step-content" key="location">
-            <header class="admission__step-header">
-              <div class="admission__step-icon-wrapper">
-                <MapPinIcon class="icon" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 class="admission__step-title">Chọn địa điểm & Năm học</h2>
-                <p class="admission__step-desc">Thông tin này xác định cơ sở dữ liệu và chỉ tiêu tuyển sinh áp dụng</p>
-              </div>
-            </header>
+        <template v-else>
+          <header class="admission__step-header">
+            <div class="admission__step-icon-wrapper"><DocumentPlusIcon class="icon" aria-hidden="true" /></div>
+            <div>
+              <h2 class="admission__step-title">Thông tin đăng ký</h2>
+              <p class="admission__step-desc">Hồ sơ được tạo từ thông tin học sinh đã xác thực trong tài khoản.</p>
+            </div>
+          </header>
 
-            <form @submit.prevent="nextStep" class="admission__form">
-              <div class="admission__form-grid">
-                <Input
-                  v-model="formData.provinceCode"
-                  label="Tỉnh / Thành phố (*)"
-                  placeholder="Chọn tỉnh/thành phố"
-                  :error="errors.provinceCode"
-                  required
-                >
-                  <template #icon>
-                    <MapPinIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Input>
+          <Alert v-if="loadError" type="error" title="Không tải được dữ liệu">{{ loadError }}</Alert>
+          <Alert v-else-if="!loadingOptions && !options.exams.length" type="info" title="Chưa có đợt tuyển sinh">
+            Hiện chưa có đợt tuyển sinh nào đang mở trên cơ sở dữ liệu được kết nối.
+          </Alert>
+          <Alert v-if="examId && !loadingSchools && !schoolOptions.length" type="info" title="Chưa có chỉ tiêu trường">
+            Đợt tuyển sinh này chưa có trường và chương trình được phân bổ chỉ tiêu.
+          </Alert>
+          <Alert v-if="submitError" type="error" title="Không thể nộp hồ sơ">{{ submitError }}</Alert>
 
-                <Select
-                  v-model="formData.schoolYear"
-                  :options="schoolYears"
-                  label="Năm học (*)"
-                  placeholder="Chọn năm học"
-                  :error="errors.schoolYear"
-                  required
-                >
-                  <template #icon>
-                    <CalendarIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Select>
-
-                <Select
-                  v-model="formData.educationLevel"
-                  :options="educationLevels"
-                  label="Cấp học đăng ký (*)"
-                  placeholder="Chọn cấp học"
-                  :error="errors.educationLevel"
-                  required
-                >
-                  <template #icon>
-                    <GraduationCapIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Select>
-              </div>
-            </form>
-          </div>
-
-          <!-- Step 2: School -->
-          <div v-if="currentStep === 'school'" class="admission__step-content" key="school">
-            <header class="admission__step-header">
-              <div class="admission__step-icon-wrapper">
-                <BuildingOfficeIcon class="icon" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 class="admission__step-title">Chọn trường nguyện vọng 1</h2>
-                <p class="admission__step-desc">Trường bạn muốn đăng ký xét tuyển ưu tiên nhất</p>
-              </div>
-            </header>
-
-            <form @submit.prevent="nextStep" class="admission__form">
-              <Alert v-if="!schoolList.length" type="info" title="Chưa chọn tỉnh/thành phố">
-                Vui lòng quay lại bước trước để chọn tỉnh/thành phố trước khi chọn trường.
-              </Alert>
-
-              <Select
-                v-else
-                v-model="formData.schoolId"
-                :options="schoolList"
-                label="Trường nguyện vọng 1 (*)"
-                placeholder="Chọn trường..."
-                :error="errors.schoolId"
-                required
-                searchable
-              >
-                <template #icon>
-                  <BuildingOfficeIcon class="icon" aria-hidden="true" />
-                </template>
-              </Select>
-            </form>
-          </div>
-
-          <!-- Step 3: Student Info -->
-          <div v-if="currentStep === 'student'" class="admission__step-content" key="student">
-            <header class="admission__step-header">
-              <div class="admission__step-icon-wrapper">
-                <UserIcon class="icon" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 class="admission__step-title">Thông tin học sinh</h2>
-                <p class="admission__step-desc">Nhập chính xác thông tin cá nhân để tránh sai sót khi xét tuyển</p>
-              </div>
-            </header>
-
-            <form @submit.prevent="nextStep" class="admission__form">
-              <div class="admission__form-grid">
-                <Input
-                  v-model="formData.fullName"
-                  label="Họ và tên học sinh (*)"
-                  placeholder="NGUYỄN VĂN A"
-                  :error="errors.fullName"
-                  required
-                  autocomplete="name"
-                  :maxlength="100"
-                  :counter="100"
-                >
-                  <template #icon>
-                    <UserIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Input>
-
-                <Input
-                  v-model="formData.studentCode"
-                  label="Mã định danh / CCCD / Mã HS (*)"
-                  placeholder="12 số CCCD hoặc mã học sinh"
-                  :error="errors.studentCode"
-                  required
-                  autocomplete="off"
-                  :maxlength="20"
-                  :counter="20"
-                >
-                  <template #icon>
-                    <BadgeCheckIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Input>
-
-                <Input
-                  v-model="formData.dob"
-                  type="date"
-                  label="Ngày sinh (*)"
-                  :error="errors.dob"
-                  required
-                >
-                  <template #icon>
-                    <CalendarIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Input>
-
-                <Select
-                  v-model="formData.gender"
-                  :options="[
-                    { value: 'NAM', label: 'Nam' },
-                    { value: 'NU', label: 'Nữ' }
-                  ]"
-                  label="Giới tính (*)"
-                  placeholder="Chọn giới tính"
-                  :error="errors.gender"
-                  required
-                >
-                  <template #icon>
-                    <UserCircleIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Select>
-              </div>
-            </form>
-          </div>
-
-          <!-- Step 4: Parent & Documents -->
-          <div v-if="currentStep === 'parent'" class="admission__step-content" key="parent">
-            <header class="admission__step-header">
-              <div class="admission__step-icon-wrapper">
-                <UsersIcon class="icon" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 class="admission__step-title">Thông tin phụ huynh & Hồ sơ đính kèm</h2>
-                <p class="admission__step-desc">Người đại diện pháp luật và các giấy tờ cần thiết</p>
-              </div>
-            </header>
-
-            <form @submit.prevent="handleSubmit" class="admission__form">
-              <div class="admission__form-grid">
-                <Input
-                  v-model="formData.parentName"
-                  label="Họ tên phụ huynh / Người giám hộ (*)"
-                  placeholder="NGUYỄN THỊ B"
-                  :error="errors.parentName"
-                  required
-                  autocomplete="name"
-                  :maxlength="100"
-                  :counter="100"
-                >
-                  <template #icon>
-                    <UserIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Input>
-
-                <Input
-                  v-model="formData.parentPhone"
-                  type="tel"
-                  label="Số điện thoại liên hệ (*)"
-                  placeholder="09xxxxxxxx"
-                  :error="errors.parentPhone"
-                  required
-                  autocomplete="tel"
-                  :maxlength="11"
-                  :counter="11"
-                >
-                  <template #icon>
-                    <PhoneIcon class="icon" aria-hidden="true" />
-                  </template>
-                </Input>
-              </div>
-
-              <FileUpload
-                v-model="formData.documents"
-                label="Đính kèm giấy tờ"
-                hint="Giấy khai sinh, Học bạ/Chứng nhận tốt nghiệp, CCCD, Ảnh 3x4... (PDF, JPG, PNG - tối đa 5MB/file)"
-                accept=".pdf,.jpg,.jpeg,.png"
-                multiple
-                :max-files="10"
-                :max-size="5242880"
-                class="admission__file-upload"
-              />
-
-              <Alert type="info" class="admission__required-docs">
-                <template #icon><InfoIcon class="icon" aria-hidden="true" /></template>
-                <strong>Giấy tờ bắt buộc:</strong> Giấy khai sinh (bản sao), Học bạ/Chứng nhận tốt nghiệp (bản sao), CCCD phụ huynh (bản sao), 2 ảnh 3x4 mới nhất.
-              </Alert>
-            </form>
-          </div>
-
-          <!-- Navigation Buttons -->
-          <footer class="admission__footer">
-            <Button
-              v-if="currentStepIndex > 0"
-              variant="ghost"
-              size="lg"
-              icon="ArrowLeftIcon"
-              @click="prevStep"
-              class="admission__btn-prev"
+          <form class="admission__form" @submit.prevent="handleSubmit">
+            <Select
+              v-model="examId"
+              :options="examOptions"
+              label="Đợt tuyển sinh (*)"
+              placeholder="Chọn đợt tuyển sinh"
+              :disabled="loadingOptions || !examOptions.length || submitting"
+              searchable
+              required
             >
-              Quay lại
-            </Button>
-
-            <div class="admission__footer-spacer" v-if="currentStepIndex > 0" />
-
-            <Button
-              v-if="currentStep !== 'parent'"
-              variant="primary"
-              size="lg"
-              icon="ArrowRightIcon"
-              icon-position="right"
-              @click="nextStep"
-              class="admission__btn-next"
+              <template #icon><CalendarIcon class="icon" aria-hidden="true" /></template>
+            </Select>
+            <dl v-if="selectedExam" class="admission__exam-dates">
+              <div v-if="selectedExam.application_opens_at">
+                <dt>Mở nhận hồ sơ</dt><dd>{{ formatDate(selectedExam.application_opens_at) }}</dd>
+              </div>
+              <div v-if="selectedExam.application_closes_at">
+                <dt>Hạn nộp hồ sơ</dt><dd>{{ formatDate(selectedExam.application_closes_at) }}</dd>
+              </div>
+              <div v-if="selectedExam.exam_date">
+                <dt>Ngày thi</dt><dd>{{ formatDate(selectedExam.exam_date) }}</dd>
+              </div>
+            </dl>
+            <Select
+              v-model="schoolChoice"
+              :options="schoolOptions"
+              label="Trường nguyện vọng 1 (*)"
+              placeholder="Chọn trường và chương trình"
+              :disabled="loadingOptions || loadingSchools || !examId || !schoolOptions.length || submitting"
+              searchable
+              required
             >
-              Tiếp theo
-            </Button>
+              <template #icon><BuildingOfficeIcon class="icon" aria-hidden="true" /></template>
+            </Select>
+            <div class="admission__footer">
+              <Button variant="ghost" size="lg" type="button" @click="router.push('/student/dashboard')">Hủy</Button>
+              <Button variant="primary" size="lg" type="submit" :loading="submitting" :disabled="loadingOptions || loadingSchools || !examOptions.length || !schoolOptions.length || !schoolChoice">
+                <DocumentPlusIcon class="icon" aria-hidden="true" />
+                Nộp hồ sơ
+              </Button>
+            </div>
+          </form>
+        </template>
+      </Card>
 
-            <Button
-              v-else
-              variant="primary"
-              size="lg"
-              :loading="loading"
-              @click="handleSubmit"
-              class="admission__btn-submit"
-            >
-              <DocumentPlusIcon class="icon" aria-hidden="true" />
-              Nộp hồ sơ đăng ký
-            </Button>
-          </footer>
+      <aside class="admission__sidebar" aria-label="Hướng dẫn đăng ký">
+        <Card variant="outlined" padding="lg" class="admission__guide-card">
+          <h3 class="admission__guide-title"><GraduationCapIcon class="icon" aria-hidden="true" /> Lưu ý</h3>
+          <p>Chỉ các đợt đang mở và trường đang hoạt động trong cơ sở dữ liệu hiện tại mới xuất hiện ở đây.</p>
+          <p>Hồ sơ và kết quả chỉ hiển thị với tài khoản học sinh đã đăng nhập.</p>
+          <p><UserCircleIcon class="icon" aria-hidden="true" /> Nếu chưa có hồ sơ học sinh liên kết, vui lòng liên hệ đơn vị tuyển sinh.</p>
         </Card>
-
-        <!-- Side Info Panel -->
-        <aside class="admission__sidebar" aria-label="Hướng dẫn đăng ký">
-          <Card variant="outlined" padding="lg" class="admission__guide-card">
-            <h3 class="admission__guide-title">
-              <DocumentPlusIcon class="icon" aria-hidden="true" />
-              Hướng dẫn đăng ký
-            </h3>
-            <ol class="admission__guide-steps">
-              <li>Chọn tỉnh/thành phố, năm học và cấp học phù hợp</li>
-              <li>Chọn trường nguyện vọng 1 (có thể đổi sau)</li>
-              <li>Nhập chính xác thông tin học sinh (theo CCCD)</li>
-              <li>Điền thông tin phụ huynh và tải lên giấy tờ</li>
-              <li>Kiểm tra lại và nộp hồ sơ</li>
-            </ol>
-
-            <div class="admission__guide-tips">
-              <h4 class="admission__guide-tips-title">
-                <InfoIcon class="icon" aria-hidden="true" />
-                Lưu ý quan trọng
-              </h4>
-              <ul>
-                <li>Mỗi học sinh chỉ được đăng ký 1 hồ sơ duy nhất</li>
-                <li>Thông tin CCCD phải khớp với dữ liệu quốc gia</li>
-                <li>Số điện thoại dùng để nhận OTP và thông báo</li>
-                <li>File tải lên: PDF/JPG/PNG, max 5MB/file</li>
-                <li>Sau khi nộp không thể sửa, chỉ được bổ sung</li>
-              </ul>
-            </div>
-
-            <div class="admission__guide-contact">
-              <h4 class="admission__guide-tips-title">
-                <PhoneIcon class="icon" aria-hidden="true" />
-                Hỗ trợ
-              </h4>
-              <p>Hotline: <strong>1800-1234</strong> (7:30-22:00)</p>
-              <p>Email: <strong>tuyensinh@edu.vn</strong></p>
-            </div>
-          </Card>
-        </aside>
-      </div>
-    </template>
+      </aside>
+    </div>
   </PageLayout>
 </template>
 
@@ -623,6 +249,18 @@ const getDocumentIcon = (type: string) => {
 }
 
 .admission__form { display: flex; flex-direction: column; gap: var(--space-5); }
+
+.admission__exam-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-3);
+  margin: calc(-1 * var(--space-3)) 0 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-tertiary);
+}
+.admission__exam-dates dt { color: var(--color-text-secondary); font-size: var(--text-sm); }
+.admission__exam-dates dd { margin: var(--space-1) 0 0; color: var(--color-text-primary); font-weight: var(--weight-semibold); }
 
 .admission__form-grid {
   display: grid;

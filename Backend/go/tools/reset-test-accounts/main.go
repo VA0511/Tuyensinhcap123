@@ -2,22 +2,32 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/tuyensinhcap123/backend/tools/internal/config"
 )
 
 func main() {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://postgres:Vuanhhust2005@localhost:5432/central_db?sslmode=disable"
+	confirm := flag.Bool("confirm", false, "confirm deleting the seeded test accounts")
+	flag.Parse()
+	if !*confirm {
+		log.Fatal("Refusing to delete test accounts without -confirm")
+	}
+	if err := config.LoadDotEnv(); err != nil {
+		log.Fatal("Unable to load the local environment file")
+	}
+	dbURL, err := config.Required("DATABASE_URL")
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		log.Fatal("Unable to connect to the central database")
 	}
 	defer pool.Close()
 
@@ -34,11 +44,11 @@ func main() {
 	for _, id := range testAccountIDs {
 		_, err = pool.Exec(ctx, "DELETE FROM core.account_roles WHERE account_id = $1", id)
 		if err != nil {
-			log.Printf("Warning: Failed to delete account_roles for %s: %v", id, err)
+			log.Printf("Warning: Failed to delete roles for seeded test account %s", id)
 		}
 		_, err = pool.Exec(ctx, "DELETE FROM core.accounts WHERE id = $1", id)
 		if err != nil {
-			log.Printf("Warning: Failed to delete account %s: %v", id, err)
+			log.Printf("Warning: Failed to delete seeded test account %s", id)
 		}
 	}
 	log.Println("Deleted test accounts")
@@ -46,13 +56,13 @@ func main() {
 	// Re-run central seed
 	content, err := os.ReadFile("../../database/postgresql/seed-central.sql")
 	if err != nil {
-		log.Fatalf("Failed to read seed file: %v", err)
+		log.Fatal("Unable to read central seed file")
 	}
 
 	log.Println("Running central seed...")
 	_, err = pool.Exec(ctx, string(content))
 	if err != nil {
-		log.Fatalf("Failed to execute seed: %v", err)
+		log.Fatal("Unable to execute central seed")
 	}
 
 	log.Println("Central seed completed successfully")

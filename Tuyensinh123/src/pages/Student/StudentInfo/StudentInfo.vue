@@ -1,81 +1,211 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
-import { UserCircleIcon, CalendarIcon, MapPinIcon, PhoneIcon, MailIcon, BadgeCheckIcon, BuildingOfficeIcon, GraduationCapIcon, AwardIcon, ShieldCheckIcon, EditIcon, DownloadIcon, ArrowRightIcon, XIcon, FileTextIcon, ImageIcon, ClockIcon, AlertCircleIcon, InfoIcon, UsersIcon, DocumentPlusIcon, MagnifyingGlassIcon } from '@/components/ui/icons'
+import { UserCircleIcon, CalendarIcon, MapPinIcon, PhoneIcon, MailIcon, BadgeCheckIcon, BuildingOfficeIcon, GraduationCapIcon, AwardIcon, ShieldCheckIcon, ArrowRightIcon, ClockIcon, UsersIcon, XIcon, AlertCircleIcon, InfoIcon } from '@/components/ui/icons'
 import { useToast } from '@/composables/useToast'
+import { studentApi, type StudentAdmissionResult, type StudentApplication } from '@/services/api'
 
-const { info, success } = useToast()
-
-// Mock student data
+const { error } = useToast()
+const loadError = ref('')
 const student = ref({
-  id: 'HS2026-001234',
-  fullName: 'NGUYỄN VĂN A',
-  dob: '12/05/2014',
-  gender: 'NAM',
-  idNumber: '001200012345',
-  address: 'Số 12, đường Lê Lợi, phường Vinh, thành phố Vinh, Nghệ An',
-  avatar: undefined,
-  class: '12A1',
-  school: 'THPT Chuyên Phan Bội Châu',
-  province: 'Nghệ An',
-  schoolYear: '2026 - 2027',
-  educationLevel: 'Cấp 3 (THPT)',
-  status: 'active',
-  admissionStatus: 'approved'
+  id: '',
+  fullName: '',
+  dob: '',
+  gender: '',
+  address: '',
+  avatar: undefined as string | undefined,
+  class: '',
+  classYear: '',
+  school: '',
+  schoolType: '',
+  district: '',
+  status: ''
 })
 
 const parent = ref({
-  fullName: 'NGUYỄN THỊ B',
-  phone: '0987654321',
-  email: 'parent@example.com',
-  relationship: 'Mẹ',
-  idNumber: '001200012346',
-  occupation: 'Giáo viên',
-  address: 'Số 12, đường Lê Lợi, phường Vinh, thành phố Vinh, Nghệ An'
+  fullName: '—',
+  phone: '—',
+  email: '—',
+  relationship: '—',
+  occupation: '—',
+  address: '—'
 })
 
 const admissionInfo = ref({
-  province: 'Nghệ An',
-  schoolYear: '2026 - 2027',
-  educationLevel: 'Cấp 3 (THPT)',
-  school: 'THPT Chuyên Phan Bội Châu',
-  wish: 1,
-  method: 'Xét tuyển thẳng',
-  priority: 'Đối tượng ưu tiên',
-  score: '38.5',
-  status: 'approved',
-  statusText: 'Đã trúng tuyển',
-  submittedAt: '15/05/2024 14:30',
-  reviewedAt: '20/06/2024 09:15'
+  hasApplication: false,
+  hasResult: false,
+  examName: '',
+  schoolYear: '—',
+  school: '—',
+  schoolType: '',
+  district: '',
+  programCode: '',
+  programName: '',
+  method: '',
+  priority: '',
+  score: '',
+  priorityScore: '',
+  resultCode: '',
+  status: 'pending',
+  statusText: 'Chưa có hồ sơ tuyển sinh',
+  submittedAt: '—',
+  reviewedAt: '',
+  publishedAt: '',
+  reviewNote: ''
 })
 
-const documents = ref([
-  { id: 1, name: 'Giấy khai sinh.pdf', type: 'application/pdf', size: 245760, uploadedAt: '15/05/2024' },
-  { id: 2, name: 'Hoc_ba.jpg', type: 'image/jpeg', size: 1024000, uploadedAt: '15/05/2024' },
-  { id: 3, name: 'CCCD_phu_huynh.pdf', type: 'application/pdf', size: 512000, uploadedAt: '15/05/2024' },
-  { id: 4, name: 'Anh_3x4.jpg', type: 'image/jpeg', size: 256000, uploadedAt: '15/05/2024' }
-])
-
-const formatFileSize = (bytes: number) => {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+const genderLabel = computed(() => {
+  const labels: Record<string, string> = { male: 'Nam', female: 'Nữ', other: 'Khác', unspecified: 'Chưa cập nhật' }
+  return labels[student.value.gender] || 'Chưa cập nhật'
+})
+const studentStatusLabel = computed(() => {
+  const labels: Record<string, string> = {
+    active: 'Đang hoạt động',
+    inactive: 'Không hoạt động',
+    graduated: 'Đã tốt nghiệp',
+    archived: 'Đã lưu trữ'
+  }
+  return labels[student.value.status] || 'Chưa cập nhật'
+})
+const schoolTypeLabel = (value: string) => {
+  const labels: Record<string, string> = {
+    primary: 'Tiểu học',
+    secondary: 'Trung học',
+    lower_secondary: 'Trung học cơ sở',
+    upper_secondary: 'Trung học phổ thông',
+    combined: 'Liên cấp',
+    other: 'Khác'
+  }
+  return labels[value] || value
 }
 
-const getFileIcon = (type: string) => {
-  if (type.includes('pdf')) return 'FileTextIcon'
-  if (type.includes('image')) return 'ImageIcon'
-  return 'FileTextIcon'
+const formatDate = (value?: string | null, withTime = false) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  return date.toLocaleString('vi-VN', withTime
+    ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+    : { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
+
+const translateMethod = (value?: string | null) => {
+  const labels: Record<string, string> = {
+    xet_tuyen_thang: 'Xét tuyển thẳng',
+    xet_hoc_ba: 'Xét học bạ',
+    thi_tuyen_sinh: 'Thi tuyển sinh',
+    xet_ket_hop: 'Xét tuyển kết hợp',
+    khac: 'Khác'
+  }
+  return value ? labels[value] || value : '—'
+}
+
+const translatePriority = (value?: string | null) => {
+  const labels: Record<string, string> = {
+    doi_tuong_uu_tien: 'Đối tượng ưu tiên',
+    doi_tuong_khuyen_khich: 'Đối tượng khuyến khích',
+    khong_uu_tien: 'Không ưu tiên'
+  }
+  return value ? labels[value] || value : '—'
+}
+
+const applyApplication = (application: StudentApplication | undefined, result?: StudentAdmissionResult) => {
+  if (!application) return
+  const choice = application.choices[0]
+  const resultStates: Record<string, { status: string; label: string }> = {
+    admitted: { status: 'approved', label: 'Đã trúng tuyển' },
+    waitlisted: { status: 'pending', label: 'Danh sách chờ' },
+    not_admitted: { status: 'rejected', label: 'Không trúng tuyển' },
+    pending: { status: 'pending', label: 'Đang chờ kết quả' }
+  }
+  const applicationStates: Record<string, { status: string; label: string }> = {
+    draft: { status: 'pending', label: 'Bản nháp' },
+    submitted: { status: 'pending', label: 'Đã nộp' },
+    under_review: { status: 'pending', label: 'Đang xử lý' },
+    needs_correction: { status: 'supplement', label: 'Cần bổ sung' },
+    approved: { status: 'approved', label: 'Đã duyệt' },
+    rejected: { status: 'rejected', label: 'Từ chối' },
+    withdrawn: { status: 'rejected', label: 'Đã rút' }
+  }
+  const state = result
+    ? resultStates[result.result_code] || applicationStates[application.status]
+    : applicationStates[application.status]
+  admissionInfo.value = {
+    hasApplication: true,
+    hasResult: Boolean(result),
+    examName: application.exam_name,
+    schoolYear: application.academic_year_name,
+    school: result?.admitted_school_name || choice?.school_name || '—',
+    schoolType: result?.admitted_school_type || choice?.school_type || '',
+    district: result?.admitted_district_name || choice?.district_name || '',
+    programCode: result?.admitted_program_code || choice?.program_code || '',
+    programName: choice?.program_name || '',
+    method: translateMethod(result?.admission_method),
+    priority: translatePriority(result?.priority_category),
+    score: result?.total_score != null ? String(result.total_score) : result?.score != null ? String(result.score) : '',
+    priorityScore: result?.priority_score != null ? String(result.priority_score) : '',
+    resultCode: result?.result_code || '',
+    status: state?.status || 'pending',
+    statusText: state?.label || application.status,
+    submittedAt: formatDate(application.submitted_at || application.created_at, true),
+    reviewedAt: application.reviewed_at ? formatDate(application.reviewed_at, true) : '',
+    publishedAt: result?.published_at ? formatDate(result.published_at, true) : '',
+    reviewNote: application.review_note || ''
+  }
+}
+
+onMounted(async () => {
+  const [profileResult, applicationResult, resultsResult] = await Promise.allSettled([
+    studentApi.getProfile(),
+    studentApi.listApplications(),
+    studentApi.listResults()
+  ])
+  if (profileResult.status === 'fulfilled') {
+    const profile = profileResult.value
+    student.value = {
+      ...student.value,
+      id: profile.student_code,
+      fullName: profile.full_name,
+      dob: formatDate(profile.date_of_birth),
+      gender: profile.gender || '',
+      address: profile.address || '—',
+      class: profile.class_name || '—',
+      classYear: profile.class_year_name || '',
+      school: profile.school_name || '—',
+      schoolType: profile.school_type || '',
+      district: profile.district_name || '',
+      status: profile.status
+    }
+    if (profile.guardian) {
+      parent.value = {
+        fullName: profile.guardian.full_name,
+        phone: profile.guardian.phone || '—',
+        email: profile.guardian.email || '—',
+        relationship: profile.guardian.relationship,
+        occupation: profile.guardian.occupation || '—',
+        address: profile.guardian.address || '—'
+      }
+    }
+  }
+  if (applicationResult.status === 'fulfilled') {
+    const application = applicationResult.value[0]
+    const result = resultsResult.status === 'fulfilled'
+      ? resultsResult.value.find(item => item.application_id === application?.id)
+      : undefined
+    applyApplication(application, result)
+  }
+  if (profileResult.status === 'rejected' || applicationResult.status === 'rejected' || resultsResult.status === 'rejected') {
+    loadError.value = 'Một số thông tin hồ sơ chưa thể tải.'
+    error('Không tải được dữ liệu', loadError.value)
+  }
+})
 
 const getStatusIcon = (status: string) => {
-  const icons = { approved: 'ShieldCheckIcon', pending: 'ClockIcon', supplement: 'AlertCircleIcon', rejected: 'XIcon' }
-  return icons[status as keyof typeof icons] || 'InfoIcon'
+  const icons = { approved: ShieldCheckIcon, pending: ClockIcon, supplement: AlertCircleIcon, rejected: XIcon }
+  return icons[status as keyof typeof icons] || InfoIcon
 }
 
 const calculateAge = (dob: string) => {
@@ -83,6 +213,7 @@ const calculateAge = (dob: string) => {
   const d = parts[0] ?? 0
   const m = parts[1] ?? 0
   const y = parts[2] ?? 0
+  if (!d || !m || !y) return '—'
   const birth = new Date(y, m - 1, d)
   const today = new Date()
   let age = today.getFullYear() - birth.getFullYear()
@@ -91,37 +222,27 @@ const calculateAge = (dob: string) => {
   return age
 }
 
-const downloadDocument = (doc: any) => {
-  info('Tải xuống', `Đang tải ${doc.name}...`)
-}
-
-const editProfile = () => {
-  info('Chức năng đang phát triển', 'Cập nhật hồ sơ sẽ có sẵn trong phiên bản tới')
-}
-
-const downloadAllDocuments = () => {
-  info('Tải xuống', 'Đang nén và tải xuống tất cả tài liệu...')
-}
 </script>
 
 <template>
   <PageLayout title="Hồ sơ học sinh" subtitle="Thông tin chi tiết hồ sơ tuyển sinh của bạn">
     <template #default>
+      <Alert v-if="loadError" type="warning" title="Dữ liệu chưa đầy đủ">{{ loadError }}</Alert>
       <div class="profile__container">
         <!-- Hero Profile Card -->
         <section class="profile__hero" aria-labelledby="profile-name">
           <Card variant="elevated" padding="lg" class="profile__hero-card">
             <div class="profile__hero-content">
               <div class="profile__avatar-section">
-                <Avatar :src="student.avatar" :name="student.fullName" size="2xl" shape="circle" status="online" />
-                <Badge v-if="admissionInfo.status === 'approved'" variant="success" size="md" class="profile__status-badge" dot>
+                <Avatar :src="student.avatar" :name="student.fullName" size="2xl" shape="circle" />
+                <Badge v-if="admissionInfo.hasApplication && admissionInfo.status === 'approved'" variant="success" size="md" class="profile__status-badge" dot>
                   {{ admissionInfo.statusText }}
                 </Badge>
-                <Badge v-else-if="admissionInfo.status === 'pending'" variant="warning" size="md" class="profile__status-badge" dot>
+                <Badge v-else-if="admissionInfo.hasApplication && admissionInfo.status === 'pending'" variant="warning" size="md" class="profile__status-badge" dot>
                   {{ admissionInfo.statusText }}
                 </Badge>
-                <Badge v-else variant="error" size="md" class="profile__status-badge" dot>
-                  {{ admissionInfo.statusText }}
+                <Badge v-else variant="neutral" size="md" class="profile__status-badge">
+                  {{ admissionInfo.hasApplication ? admissionInfo.statusText : studentStatusLabel }}
                 </Badge>
               </div>
 
@@ -132,18 +253,15 @@ const downloadAllDocuments = () => {
                 </Badge>
                 <h1 id="profile-name" class="profile__name">{{ student.fullName }}</h1>
                 <p class="profile__meta">
-                  <span>Mã hồ sơ: <strong>{{ student.id }}</strong></span>
+                  <span>Mã học sinh: <strong>{{ student.id }}</strong></span>
                   <span class="profile__divider" aria-hidden="true">•</span>
-                  <span>{{ student.class }} • {{ student.school }}</span>
+                  <span>{{ student.class }}<template v-if="student.classYear"> ({{ student.classYear }})</template> • {{ student.school }}</span>
                 </p>
               </div>
 
               <div class="profile__actions">
-                <Button variant="outline" size="lg" icon="EditIcon" @click="editProfile">
-                  Chỉnh sửa
-                </Button>
-                <Button variant="primary" size="lg" icon="DownloadIcon" @click="downloadAllDocuments">
-                  Tải hồ sơ
+                <Button variant="primary" size="lg" icon="DocumentPlusIcon" @click="$router.push('/student/admission')">
+                  Đăng ký tuyển sinh
                 </Button>
               </div>
             </div>
@@ -179,13 +297,17 @@ const downloadAllDocuments = () => {
                   </div>
                   <div class="profile__info-item">
                     <dt>Giới tính</dt>
-                    <dd>{{ student.gender === 'NAM' ? 'Nam' : 'Nữ' }}</dd>
+                    <dd>{{ genderLabel }}</dd>
                   </div>
                   <div class="profile__info-item">
-                    <dt>CCCD / Mã định danh</dt>
+                    <dt>Trạng thái học sinh</dt>
+                    <dd>{{ studentStatusLabel }}</dd>
+                  </div>
+                  <div class="profile__info-item">
+                    <dt>Mã học sinh</dt>
                     <dd>
                       <BadgeCheckIcon class="icon-inline" aria-hidden="true" />
-                      {{ student.idNumber }}
+                      {{ student.id }}
                     </dd>
                   </div>
                   <div class="profile__info-item profile__info-item--full">
@@ -194,6 +316,14 @@ const downloadAllDocuments = () => {
                       <MapPinIcon class="icon-inline" aria-hidden="true" />
                       {{ student.address }}
                     </dd>
+                  </div>
+                  <div v-if="student.schoolType" class="profile__info-item">
+                    <dt>Loại trường hiện tại</dt>
+                    <dd>{{ schoolTypeLabel(student.schoolType) }}</dd>
+                  </div>
+                  <div v-if="student.district" class="profile__info-item">
+                    <dt>Quận / huyện</dt>
+                    <dd>{{ student.district }}</dd>
                   </div>
                 </dl>
               </Card>
@@ -233,10 +363,6 @@ const downloadAllDocuments = () => {
                     </dd>
                   </div>
                   <div class="profile__info-item">
-                    <dt>CCCD</dt>
-                    <dd>{{ parent.idNumber }}</dd>
-                  </div>
-                  <div class="profile__info-item">
                     <dt>Nghề nghiệp</dt>
                     <dd>{{ parent.occupation }}</dd>
                   </div>
@@ -248,35 +374,6 @@ const downloadAllDocuments = () => {
               </Card>
             </section>
 
-            <!-- Documents -->
-            <section class="profile__section" aria-labelledby="documents-title">
-              <header class="profile__section-header">
-                <h2 id="documents-title" class="profile__section-title">
-                  <FileTextIcon class="icon" aria-hidden="true" />
-                  Hồ sơ đính kèm
-                </h2>
-                <span class="profile__doc-count">{{ documents.length }} tài liệu</span>
-              </header>
-
-              <Card variant="outlined" padding="none" class="profile__documents-card">
-                <div class="profile__documents-list">
-                  <div v-for="doc in documents" :key="doc.id" class="profile__document-item">
-                    <div class="profile__document-icon" :class="`profile__document-icon--${getFileIcon(doc.type)}`">
-                      <component :is="getFileIcon(doc.type)" class="icon" aria-hidden="true" />
-                    </div>
-                    <div class="profile__document-info">
-                      <p class="profile__document-name">{{ doc.name }}</p>
-                      <p class="profile__document-meta">
-                        <span>{{ formatFileSize(doc.size) }}</span>
-                        <span class="profile__divider" aria-hidden="true">•</span>
-                        <span>Tải lên: {{ doc.uploadedAt }}</span>
-                      </p>
-                    </div>
-                    <Button variant="ghost" size="sm" icon="DownloadIcon" @click="downloadDocument(doc)" aria-label="Tải xuống {{ doc.name }}" />
-                  </div>
-                </div>
-              </Card>
-            </section>
           </div>
 
           <!-- Right Column - Admission Info -->
@@ -290,7 +387,7 @@ const downloadAllDocuments = () => {
                 </h2>
               </header>
 
-              <Card variant="elevated" padding="lg" class="profile__admission-card">
+              <Card v-if="admissionInfo.hasApplication" variant="elevated" padding="lg" class="profile__admission-card">
                 <div class="profile__admission-status">
                   <div class="profile__admission-status-icon" :class="`profile__admission-status-icon--${admissionInfo.status}`">
                     <component :is="getStatusIcon(admissionInfo.status)" class="icon" aria-hidden="true" />
@@ -302,15 +399,11 @@ const downloadAllDocuments = () => {
                 </div>
 
                 <div class="profile__admission-divider" aria-hidden="true" />
+                <Alert v-if="!admissionInfo.hasResult" type="info" title="Chưa công bố kết quả">
+                  Hồ sơ của bạn đã được ghi nhận. Thông tin điểm và kết quả sẽ hiển thị sau khi được công bố.
+                </Alert>
 
                 <dl class="profile__admission-grid">
-                  <div class="profile__admission-item">
-                    <dt>Tỉnh / Thành phố</dt>
-                    <dd>
-                      <MapPinIcon class="icon-inline" aria-hidden="true" />
-                      {{ admissionInfo.province }}
-                    </dd>
-                  </div>
                   <div class="profile__admission-item">
                     <dt>Năm học</dt>
                     <dd>
@@ -319,11 +412,8 @@ const downloadAllDocuments = () => {
                     </dd>
                   </div>
                   <div class="profile__admission-item">
-                    <dt>Cấp học</dt>
-                    <dd>
-                      <GraduationCapIcon class="icon-inline" aria-hidden="true" />
-                      {{ admissionInfo.educationLevel }}
-                    </dd>
+                    <dt>Đợt tuyển sinh</dt>
+                    <dd>{{ admissionInfo.examName }}</dd>
                   </div>
                   <div class="profile__admission-item">
                     <dt>Trường đăng ký</dt>
@@ -332,34 +422,48 @@ const downloadAllDocuments = () => {
                       {{ admissionInfo.school }}
                     </dd>
                   </div>
-                  <div class="profile__admission-item">
-                    <dt>Nguyện vọng</dt>
-                    <dd>Nguyện vọng {{ admissionInfo.wish }}</dd>
+                  <div v-if="admissionInfo.district" class="profile__admission-item">
+                    <dt>Quận / huyện</dt>
+                    <dd>{{ admissionInfo.district }}</dd>
                   </div>
-                  <div class="profile__admission-item">
-                    <dt>Phương thức</dt>
-                    <dd>{{ admissionInfo.method }}</dd>
+                  <div v-if="admissionInfo.schoolType" class="profile__admission-item">
+                    <dt>Loại trường</dt>
+                    <dd>{{ schoolTypeLabel(admissionInfo.schoolType) }}</dd>
                   </div>
-                  <div class="profile__admission-item">
-                    <dt>Đối tượng ưu tiên</dt>
-                    <dd>
-                      <ShieldCheckIcon class="icon-inline" aria-hidden="true" />
-                      {{ admissionInfo.priority }}
-                    </dd>
-                  </div>
-                  <div class="profile__admission-item">
-                    <dt>Điểm xét tuyển</dt>
-                    <dd><strong>{{ admissionInfo.score }}</strong></dd>
+                  <div v-if="admissionInfo.programCode" class="profile__admission-item">
+                    <dt>Chương trình</dt>
+                    <dd>{{ admissionInfo.programName || admissionInfo.programCode }}</dd>
                   </div>
                   <div class="profile__admission-item">
                     <dt>Ngày nộp hồ sơ</dt>
                     <dd>{{ admissionInfo.submittedAt }}</dd>
                   </div>
-                  <div class="profile__admission-item">
-                    <dt>Ngày duyệt</dt>
+                  <div v-if="admissionInfo.reviewedAt" class="profile__admission-item">
+                    <dt>Ngày xử lý hồ sơ</dt>
                     <dd>{{ admissionInfo.reviewedAt }}</dd>
                   </div>
+                  <div v-if="admissionInfo.hasResult && admissionInfo.score" class="profile__admission-item">
+                    <dt>Điểm xét tuyển</dt>
+                    <dd><strong>{{ admissionInfo.score }}</strong></dd>
+                  </div>
+                  <div v-if="admissionInfo.hasResult && admissionInfo.priorityScore" class="profile__admission-item">
+                    <dt>Điểm ưu tiên</dt>
+                    <dd>{{ admissionInfo.priorityScore }}</dd>
+                  </div>
+                  <div v-if="admissionInfo.hasResult" class="profile__admission-item">
+                    <dt>Phương thức xét tuyển</dt>
+                    <dd>{{ admissionInfo.method }}</dd>
+                  </div>
+                  <div v-if="admissionInfo.hasResult" class="profile__admission-item">
+                    <dt>Đối tượng ưu tiên</dt>
+                    <dd>{{ admissionInfo.priority }}</dd>
+                  </div>
                 </dl>
+                <Alert v-if="admissionInfo.reviewNote" type="info" title="Ghi chú hồ sơ">{{ admissionInfo.reviewNote }}</Alert>
+              </Card>
+              <Card v-else variant="outlined" padding="lg">
+                <p>Chưa có hồ sơ tuyển sinh được liên kết với tài khoản này.</p>
+                <Button variant="primary" icon="DocumentPlusIcon" @click="$router.push('/student/admission')">Xem đợt tuyển sinh</Button>
               </Card>
             </section>
 
@@ -375,9 +479,6 @@ const downloadAllDocuments = () => {
                   <Button variant="primary" fullWidth icon="MagnifyingGlassIcon" @click="$router.push('/student/result')">
                     Tra cứu kết quả chi tiết
                   </Button>
-                  <Button variant="outline" fullWidth icon="DownloadIcon" @click="downloadAllDocuments">
-                    Tải thông báo nhập học
-                  </Button>
                   <Button variant="ghost" fullWidth icon="DocumentPlusIcon" @click="$router.push('/student/admission')">
                     Đăng ký tuyển sinh mới
                   </Button>
@@ -386,7 +487,7 @@ const downloadAllDocuments = () => {
             </section>
 
             <!-- Timeline -->
-            <section class="profile__section" aria-labelledby="timeline-title">
+            <section v-if="admissionInfo.hasApplication" class="profile__section" aria-labelledby="timeline-title">
               <h2 id="timeline-title" class="profile__section-title">
                 <ClockIcon class="icon" aria-hidden="true" />
                 Lịch sử hồ sơ
@@ -394,7 +495,7 @@ const downloadAllDocuments = () => {
 
               <Card variant="outlined" padding="none" class="profile__timeline-card">
                 <div class="profile__timeline">
-                  <div class="profile__timeline-item profile__timeline-item--completed">
+                  <div v-if="admissionInfo.submittedAt !== '—'" class="profile__timeline-item profile__timeline-item--completed">
                     <div class="profile__timeline-marker" aria-hidden="true">
                       <span class="profile__timeline-dot" />
                     </div>
@@ -403,22 +504,22 @@ const downloadAllDocuments = () => {
                       <p class="profile__timeline-label">Đã nộp hồ sơ đăng ký</p>
                     </div>
                   </div>
-                  <div class="profile__timeline-item profile__timeline-item--completed">
+                  <div v-if="admissionInfo.reviewedAt" class="profile__timeline-item profile__timeline-item--completed">
                     <div class="profile__timeline-marker" aria-hidden="true">
                       <span class="profile__timeline-dot" />
                     </div>
                     <div class="profile__timeline-content">
                       <time class="profile__timeline-time">{{ admissionInfo.reviewedAt }}</time>
-                      <p class="profile__timeline-label">Hồ sơ được duyệt</p>
+                      <p class="profile__timeline-label">Hồ sơ được xử lý</p>
                     </div>
                   </div>
-                  <div v-if="admissionInfo.status === 'approved'" class="profile__timeline-item profile__timeline-item--current">
+                  <div v-if="admissionInfo.publishedAt" class="profile__timeline-item profile__timeline-item--current">
                     <div class="profile__timeline-marker" aria-hidden="true">
                       <span class="profile__timeline-dot" />
                     </div>
                     <div class="profile__timeline-content">
-                      <time class="profile__timeline-time">Chờ thông báo</time>
-                      <p class="profile__timeline-label">Công bố kết quả & Thông báo nhập học</p>
+                      <time class="profile__timeline-time">{{ admissionInfo.publishedAt }}</time>
+                      <p class="profile__timeline-label">Đã công bố kết quả tuyển sinh</p>
                     </div>
                   </div>
                 </div>

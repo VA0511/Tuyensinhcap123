@@ -1,15 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, h, Teleport, Transition } from 'vue'
-
-interface Application {
-  id: string
-  date: string
-  province: string
-  school: string
-  wish: number
-  status: string
-  statusText: string
-}
+import { ref, computed, Teleport, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
@@ -17,54 +7,117 @@ import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import Table from '@/components/ui/Table.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
 import Alert from '@/components/ui/Alert.vue'
-import { HomeIcon, DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, ArrowRightIcon, CalendarIcon, MapPinIcon, GraduationCapIcon, XIcon, EyeIcon, MessageSquareIcon, UserIcon, DownloadIcon, PhoneIcon, MailIcon, InfoIcon, AlertTriangleIcon, BellIcon } from '@/components/ui/icons'
+import { DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, GraduationCapIcon, XIcon, UserIcon } from '@/components/ui/icons'
 import { useToast } from '@/composables/useToast'
+import { studentApi, type StudentApplication, type StudentAdmissionResult } from '@/services/api'
+
+interface Application {
+  id: string
+  applicationId: string
+  date: string
+  examName: string
+  schoolYear: string
+  school: string
+  schoolType: string
+  district: string
+  program: string
+  status: string
+  statusText: string
+  reviewNote: string
+}
 
 const router = useRouter()
-const { success, info } = useToast()
+const { error } = useToast()
 
-// Mock data
 const studentProfile = ref({
-  name: 'NGUYỄN VĂN A',
-  code: 'HS12345',
-  avatar: undefined,
-  class: '12A1',
-  school: 'THPT Chuyên Phan Bội Châu',
-  province: 'Nghệ An'
+  name: '',
+  code: '',
+  avatar: undefined as string | undefined,
+  class: '',
+  classYear: '',
+  school: ''
 })
 
-const applications = ref([
-  { id: 'HS12345', date: '15/05/2024', province: 'Nghệ An', school: 'THPT Chuyên Phan Bội Châu', wish: 1, status: 'approved', statusText: 'Đã duyệt' },
-  { id: 'HS12346', date: '10/05/2024', province: 'Hà Nội', school: 'THPT Hà Nội - Amsterdam', wish: 2, status: 'pending', statusText: 'Đang xử lý' },
-  { id: 'HS12347', date: '05/05/2024', province: 'Hải Phòng', school: 'THPT Chuyên Trần Phú', wish: 3, status: 'supplement', statusText: 'Bổ sung hồ sơ' }
-])
+const applications = ref<Application[]>([])
+const results = ref<StudentAdmissionResult[]>([])
+const importantDates = ref<Array<{ date: string; label: string; type: string }>>([])
+const loadError = ref('')
+const toApplication = (application: StudentApplication): Application => {
+  const choice = application.choices[0]
+  const statuses: Record<string, { status: string; label: string }> = {
+    draft: { status: 'pending', label: 'Bản nháp' },
+    submitted: { status: 'pending', label: 'Đã nộp' },
+    under_review: { status: 'pending', label: 'Đang xử lý' },
+    needs_correction: { status: 'supplement', label: 'Cần bổ sung' },
+    approved: { status: 'approved', label: 'Đã duyệt' },
+    rejected: { status: 'rejected', label: 'Từ chối' },
+    withdrawn: { status: 'rejected', label: 'Đã rút' }
+  }
+  const date = application.submitted_at || application.created_at
+  return {
+    id: application.application_no,
+    applicationId: application.id,
+    date: date ? new Date(date).toLocaleDateString('vi-VN') : '—',
+    examName: application.exam_name,
+    schoolYear: application.academic_year_name,
+    school: choice?.school_name || '—',
+    schoolType: choice?.school_type || '',
+    district: choice?.district_name || '',
+    program: choice?.program_name || choice?.program_code || '—',
+    status: statuses[application.status]?.status || 'pending',
+    statusText: statuses[application.status]?.label || application.status,
+    reviewNote: application.review_note || ''
+  }
+}
 
 const quickStats = computed(() => [
-  { id: 'applications', label: 'Hồ sơ đã nộp', value: applications.value.length, icon: DocumentPlusIcon, color: 'var(--color-brand-500)', bg: 'var(--color-brand-100)', trend: '+2 tuần này' },
-  { id: 'approved', label: 'Đã duyệt', value: applications.value.filter(a => a.status === 'approved').length, icon: ShieldCheckIcon, color: 'var(--color-success-500)', bg: 'var(--color-success-50)', trend: 'Tỷ lệ 85%' },
-  { id: 'pending', label: 'Đang xử lý', value: applications.value.filter(a => a.status === 'pending').length, icon: ClockIcon, color: 'var(--color-warning-500)', bg: 'var(--color-warning-50)', trend: 'Còn 3 hồ sơ' },
-  { id: 'result', label: 'Kết quả', value: 1, icon: AwardIcon, color: 'var(--color-accent-500)', bg: 'var(--color-accent-50)', trend: 'Trúng tuyển 1' }
+  { id: 'applications', label: 'Hồ sơ tuyển sinh', value: applications.value.length, icon: DocumentPlusIcon, color: 'var(--color-brand-500)', bg: 'var(--color-brand-100)', trend: 'Theo hồ sơ hiện có' },
+  { id: 'approved', label: 'Đã duyệt', value: applications.value.filter(a => a.status === 'approved').length, icon: ShieldCheckIcon, color: 'var(--color-success-500)', bg: 'var(--color-success-50)', trend: 'Hồ sơ được duyệt' },
+  { id: 'pending', label: 'Đang xử lý', value: applications.value.filter(a => a.status === 'pending').length, icon: ClockIcon, color: 'var(--color-warning-500)', bg: 'var(--color-warning-50)', trend: 'Chờ cập nhật' },
+  { id: 'result', label: 'Kết quả', value: results.value.length, icon: AwardIcon, color: 'var(--color-accent-500)', bg: 'var(--color-accent-50)', trend: 'Đã công bố' }
 ])
 
-const importantDates = ref([
-  { date: '20/06/2024', label: 'Công bố chỉ tiêu tuyển sinh', type: 'info' },
-  { date: '25/06/2024', label: 'Đăng ký nguyện vọng đợt 1', type: 'primary' },
-  { date: '01/07/2024', label: 'Thi tuyển sinh THPT', type: 'warning' },
-  { date: '15/07/2024', label: 'Công bố kết quả', type: 'success' },
-  { date: '01/08/2024', label: 'Nhập học', type: 'info' }
-])
-
-const announcements = ref([
-  { id: 1, title: 'Thông báo chỉ tiêu tuyển sinh lớp 10 năm học 2024-2025', date: '10/05/2024', type: 'primary', unread: true },
-  { id: 2, title: 'Hướng dẫn nộp hồ sơ bổ sung cho thí sinh trúng tuyển', date: '05/05/2024', type: 'info', unread: false },
-  { id: 3, title: 'Lịch thi tuyển sinh THPT công bố', date: '01/05/2024', type: 'warning', unread: true }
-])
-
-const loading = ref(false)
+const loading = ref(true)
 const searchQuery = ref('')
 const selectedApplication = ref<Application | null>(null)
+
+onMounted(async () => {
+  const [profileResult, applicationResult, resultsResult, optionsResult] = await Promise.allSettled([
+    studentApi.getProfile(),
+    studentApi.listApplications(),
+    studentApi.listResults(),
+    studentApi.getAdmissionOptions()
+  ])
+  if (profileResult.status === 'fulfilled') {
+    studentProfile.value = {
+      ...studentProfile.value,
+      name: profileResult.value.full_name,
+      code: profileResult.value.student_code,
+      class: profileResult.value.class_name || '',
+      classYear: profileResult.value.class_year_name || '',
+      school: profileResult.value.school_name || ''
+    }
+  }
+  if (applicationResult.status === 'fulfilled') {
+    applications.value = applicationResult.value.map(toApplication)
+  }
+  if (resultsResult.status === 'fulfilled') {
+    results.value = resultsResult.value
+  }
+  if (optionsResult.status === 'fulfilled') {
+    importantDates.value = optionsResult.value.exams.flatMap(exam => [
+      ...(exam.application_opens_at ? [{ date: exam.application_opens_at, label: `${exam.exam_name} — Mở nhận hồ sơ`, type: 'primary' }] : []),
+      ...(exam.application_closes_at ? [{ date: exam.application_closes_at, label: `${exam.exam_name} — Hạn nộp hồ sơ`, type: 'warning' }] : []),
+      ...(exam.exam_date ? [{ date: exam.exam_date, label: `${exam.exam_name} — Ngày thi`, type: 'info' }] : [])
+    ]).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  }
+  if ([profileResult, applicationResult, resultsResult, optionsResult].some(result => result.status === 'rejected')) {
+    loadError.value = 'Một số thông tin học sinh chưa thể tải. Vui lòng thử lại sau.'
+    error('Không tải được dữ liệu', loadError.value)
+  }
+  loading.value = false
+})
 
 const statusConfig: Record<string, { variant: 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand'; label: string }> = {
   approved: { variant: 'success', label: 'Đã duyệt' },
@@ -77,13 +130,14 @@ const navigateToAdmission = () => router.push('/student/admission')
 const navigateToResult = () => router.push('/student/result')
 const viewApplication = (app: Application) => { selectedApplication.value = app }
 const closeModal = () => { selectedApplication.value = null }
+const formatDisplayDate = (date: string) => new Date(date).toLocaleDateString('vi-VN')
+const isUpcoming = (date: string) => new Date(date).getTime() >= Date.now()
 
 const applicationColumns = [
   { key: 'id', header: 'Mã hồ sơ', width: '120px' },
+  { key: 'examName', header: 'Đợt tuyển sinh', minWidth: '180px' },
   { key: 'date', header: 'Ngày nộp', width: '110px' },
-  { key: 'province', header: 'Tỉnh/TP', width: '100px' },
-  { key: 'school', header: 'Trường (NV)', minWidth: '200px' },
-  { key: 'wish', header: 'NV', width: '60px', align: 'center' as const },
+  { key: 'school', header: 'Trường / chương trình', minWidth: '200px' },
   { key: 'status', header: 'Trạng thái', width: '130px' },
   { key: 'actions', header: '', width: '80px', align: 'center' as const }
 ]
@@ -94,60 +148,29 @@ const filteredApplications = computed(() => {
   return applications.value.filter(app =>
     app.id.toLowerCase().includes(q) ||
     app.school.toLowerCase().includes(q) ||
-    app.province.toLowerCase().includes(q)
+    app.examName.toLowerCase().includes(q) ||
+    app.program.toLowerCase().includes(q)
   )
 })
 
 const quickActions = [
   { id: 'new-admission', label: 'Đăng ký tuyển sinh mới', variant: 'primary' as const, icon: DocumentPlusIcon, onClick: navigateToAdmission },
   { id: 'view-result', label: 'Tra cứu kết quả', variant: 'outline' as const, icon: MagnifyingGlassIcon, onClick: navigateToResult },
-  { id: 'edit-profile', label: 'Cập nhật hồ sơ', variant: 'ghost' as const, icon: UserIcon, onClick: () => router.push('/student/profile') },
-  { id: 'download', label: 'Tải thông báo nhập học', variant: 'ghost' as const, icon: DownloadIcon, onClick: () => success('Tải xuống', 'Đang chuẩn bị file...') }
+  { id: 'view-profile', label: 'Xem hồ sơ', variant: 'ghost' as const, icon: UserIcon, onClick: () => router.push('/student/profile') }
 ]
 
-const getAnnouncementIcon = (type: string) => {
-  const icons = { primary: 'GraduationCapIcon', info: 'InfoIcon', warning: 'AlertTriangleIcon', success: 'ShieldCheckIcon' }
-  return icons[type as keyof typeof icons] || 'BellIcon'
-}
-
-const formatDate = (dateStr: string) => {
-  const [d, m, y] = dateStr.split('/')
-  return `${y}-${m}-${d}`
-}
-
-const formatDisplayDate = (dateStr: string) => {
-  const parts = dateStr.split('/')
-  const d = parts[0] ?? ''
-  const m = parts[1] ?? ''
-  return `${d} thg ${parseInt(m, 10)}`
-}
-
-const isUpcoming = (dateStr: string) => {
-  const today = new Date()
-  const parts = dateStr.split('/').map(Number)
-  const d = parts[0] ?? 0
-  const m = parts[1] ?? 0
-  const y = parts[2] ?? 0
-  const target = new Date(y, m - 1, d)
-  const diff = target.getTime() - today.getTime()
-  return diff > 0 && diff < 7 * 24 * 60 * 60 * 1000 // within 7 days
-}
-
-const contactSupport = (type: string) => {
-  const messages = { phone: 'Đang kết nối hotline...', email: 'Mở ứng dụng email...', chat: 'Mở chat hỗ trợ...' }
-  info('Liên hệ hỗ trợ', messages[type as keyof typeof messages])
-}
 </script>
 
 <template>
   <PageLayout title="Tổng quan" subtitle="Theo dõi tình hình hồ sơ tuyển sinh của bạn">
     <template #default>
+      <Alert v-if="loadError" type="warning" title="Dữ liệu chưa đầy đủ">{{ loadError }}</Alert>
       <!-- Welcome Hero Card -->
       <section class="dashboard__hero" aria-labelledby="hero-title">
         <Card variant="elevated" padding="lg" class="dashboard__welcome-card">
           <div class="dashboard__welcome-content">
             <div class="dashboard__welcome-avatar">
-              <Avatar :src="studentProfile.avatar" :name="studentProfile.name" size="2xl" shape="circle" status="online" />
+              <Avatar :src="studentProfile.avatar" :name="studentProfile.name" size="2xl" shape="circle" />
             </div>
             <div class="dashboard__welcome-text">
               <Badge variant="brand" size="sm" class="dashboard__welcome-badge">
@@ -156,9 +179,9 @@ const contactSupport = (type: string) => {
               </Badge>
               <h1 id="hero-title" class="dashboard__welcome-name">{{ studentProfile.name }}</h1>
               <p class="dashboard__welcome-meta">
-                <span class="dashboard__welcome-code">Mã hồ sơ: <strong>{{ studentProfile.code }}</strong></span>
+                <span class="dashboard__welcome-code">Mã học sinh: <strong>{{ studentProfile.code }}</strong></span>
                 <span class="dashboard__welcome-divider" aria-hidden="true">•</span>
-                <span>{{ studentProfile.class }} • {{ studentProfile.school }}</span>
+                <span>{{ studentProfile.class }}<template v-if="studentProfile.classYear"> ({{ studentProfile.classYear }})</template> • {{ studentProfile.school }}</span>
               </p>
             </div>
             <div class="dashboard__welcome-actions">
@@ -211,8 +234,9 @@ const contactSupport = (type: string) => {
                 empty-text="Chưa có hồ sơ tuyển sinh nào. Hãy nộp hồ sơ đầu tiên của bạn!"
                 @row-click="viewApplication"
               >
-                <template #wish="{ row }">
-                  <span class="dashboard__wish-badge">{{ row.wish }}</span>
+                <template #school="{ row }">
+                  <span>{{ row.school }}</span>
+                  <small v-if="row.program" class="dashboard__program">{{ row.program }}</small>
                 </template>
                 <template #status="{ row }">
                   <Badge :variant="statusConfig[row.status]?.variant || 'default'" size="sm" :dot="row.status === 'pending'">
@@ -222,7 +246,6 @@ const contactSupport = (type: string) => {
                 <template #actions="{ row }">
                   <div class="dashboard__table-actions">
                     <Button variant="ghost" size="sm" icon="EyeIcon" @click.stop="viewApplication(row)" aria-label="Xem chi tiết" />
-                    <Button v-if="row.status === 'supplement'" variant="outline" size="sm" @click.stop="router.push('/student/admission')" aria-label="Bổ sung hồ sơ">Bổ sung</Button>
                   </div>
                 </template>
               </Table>
@@ -237,12 +260,13 @@ const contactSupport = (type: string) => {
 
             <Card variant="outlined" padding="none" class="dashboard__timeline-card">
               <div class="dashboard__timeline">
+                <p v-if="!importantDates.length" class="dashboard__timeline-label">Chưa có mốc tuyển sinh được công bố cho các đợt đang mở.</p>
                 <div v-for="date in importantDates" :key="date.date" class="dashboard__timeline-item" :class="{ 'dashboard__timeline-item--active': isUpcoming(date.date) }">
                   <div class="dashboard__timeline-marker" :class="`dashboard__timeline-marker--${date.type}`" aria-hidden="true">
                     <span class="dashboard__timeline-dot" />
                   </div>
                   <div class="dashboard__timeline-content">
-                    <time class="dashboard__timeline-date" :datetime="formatDate(date.date)">{{ formatDisplayDate(date.date) }}</time>
+                    <time class="dashboard__timeline-date" :datetime="date.date">{{ formatDisplayDate(date.date) }}</time>
                     <p class="dashboard__timeline-label">{{ date.label }}</p>
                   </div>
                 </div>
@@ -253,28 +277,6 @@ const contactSupport = (type: string) => {
 
         <!-- Right Column -->
         <div class="dashboard__col dashboard__col--sidebar">
-          <!-- Announcements -->
-          <section class="dashboard__section" aria-labelledby="announcements-title">
-            <div class="dashboard__section-header">
-              <h2 id="announcements-title" class="dashboard__section-title">Thông báo mới</h2>
-            </div>
-
-            <Card variant="elevated" padding="none">
-              <div class="dashboard__announcements">
-                <div v-for="ann in announcements" :key="ann.id" class="dashboard__announcement" :class="{ 'dashboard__announcement--unread': ann.unread }">
-                  <div class="dashboard__announcement-icon" :class="`dashboard__announcement-icon--${ann.type}`">
-                    <component :is="getAnnouncementIcon(ann.type)" class="icon" aria-hidden="true" />
-                  </div>
-                  <div class="dashboard__announcement-content">
-                    <h3 class="dashboard__announcement-title">{{ ann.title }}</h3>
-                    <time class="dashboard__announcement-date">{{ ann.date }}</time>
-                  </div>
-                  <Badge v-if="ann.unread" variant="brand" size="xs">Mới</Badge>
-                </div>
-              </div>
-            </Card>
-          </section>
-
           <!-- Quick Actions -->
           <section class="dashboard__section" aria-labelledby="actions-title">
             <h2 id="actions-title" class="dashboard__section-title">Thao tác nhanh</h2>
@@ -297,27 +299,6 @@ const contactSupport = (type: string) => {
             </Card>
           </section>
 
-          <!-- Support Card -->
-          <section class="dashboard__section" aria-labelledby="support-title">
-            <Card variant="glass" padding="lg">
-              <h2 id="support-title" class="dashboard__support-title">Cần hỗ trợ?</h2>
-              <p class="dashboard__support-desc">Đội ngũ tư vấn sẵn sàng giúp đỡ bạn 24/7</p>
-              <div class="dashboard__support-channels">
-                <Button variant="outline" size="sm" fullWidth icon="PhoneIcon" @click="contactSupport('phone')">
-                  <span>Hotline: 1800-1234</span>
-                  <span class="dashboard__support-time">7:30 - 22:00</span>
-                </Button>
-                <Button variant="outline" size="sm" fullWidth icon="MailIcon" @click="contactSupport('email')">
-                  <span>Email: hotro@tuyensinh123.vn</span>
-                  <span class="dashboard__support-time">Phản hồi < 2h</span>
-                </Button>
-                <Button variant="outline" size="sm" fullWidth icon="MessageSquareIcon" @click="contactSupport('chat')">
-                  <span>Chat trực tuyến</span>
-                  <span class="dashboard__support-time">Online 24/7</span>
-                </Button>
-              </div>
-            </Card>
-          </section>
         </div>
       </div>
     </template>
@@ -340,8 +321,8 @@ const contactSupport = (type: string) => {
               <h3 class="modal-section-title">Thông tin chung</h3>
               <dl class="modal-info-grid">
                 <div><dt>Mã hồ sơ</dt><dd>{{ selectedApplication.id }}</dd></div>
+                <div><dt>Đợt tuyển sinh</dt><dd>{{ selectedApplication.examName }} ({{ selectedApplication.schoolYear }})</dd></div>
                 <div><dt>Ngày nộp</dt><dd>{{ selectedApplication.date }}</dd></div>
-                <div><dt>Nguyện vọng</dt><dd>Nguyện vọng {{ selectedApplication.wish }}</dd></div>
                 <div>
                   <dt>Trạng thái</dt>
                   <dd>
@@ -356,23 +337,20 @@ const contactSupport = (type: string) => {
             <div class="modal-section">
               <h3 class="modal-section-title">Thông tin trường</h3>
               <dl class="modal-info-grid">
-                <div><dt>Tỉnh/Thành phố</dt><dd>{{ selectedApplication.province }}</dd></div>
                 <div><dt>Trường</dt><dd>{{ selectedApplication.school }}</dd></div>
+                <div><dt>Chương trình</dt><dd>{{ selectedApplication.program }}</dd></div>
+                <div v-if="selectedApplication.schoolType"><dt>Loại trường</dt><dd>{{ selectedApplication.schoolType }}</dd></div>
+                <div v-if="selectedApplication.district"><dt>Quận / huyện</dt><dd>{{ selectedApplication.district }}</dd></div>
               </dl>
             </div>
 
-            <div v-if="selectedApplication.status === 'supplement'" class="modal-section modal-section--warning">
-              <Alert type="warning" title="Cần bổ sung hồ sơ">
-                Hồ sơ của bạn cần bổ sung giấy tờ. Vui lòng nộp thêm các giấy tờ yêu cầu trước ngày 20/06/2024.
-              </Alert>
+            <div v-if="selectedApplication.reviewNote" class="modal-section">
+              <Alert type="info" title="Ghi chú hồ sơ">{{ selectedApplication.reviewNote }}</Alert>
             </div>
           </div>
 
           <footer class="modal-footer">
             <Button variant="ghost" @click="closeModal">Đóng</Button>
-            <Button v-if="selectedApplication.status === 'supplement'" variant="primary" @click="router.push('/student/admission'); closeModal()">
-              Bổ sung hồ sơ ngay
-            </Button>
             <Button variant="primary" @click="router.push('/student/result'); closeModal()" icon="MagnifyingGlassIcon">
               Tra cứu kết quả
             </Button>

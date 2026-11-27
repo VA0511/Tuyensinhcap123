@@ -1,210 +1,257 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref, type Component } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Table from '@/components/ui/Table.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
 import Alert from '@/components/ui/Alert.vue'
-import { SearchIcon, AwardIcon, GraduationCapIcon, BuildingOfficeIcon, MapPinIcon, CalendarIcon, BadgeCheckIcon, ShieldCheckIcon, DownloadIcon, ArrowRightIcon, EyeIcon, HistoryIcon, ChevronRightIcon, XIcon, MagnifyingGlassIcon, ClockIcon, AlertCircleIcon, InfoIcon } from '@/components/ui/icons'
+import { SearchIcon, AwardIcon, BuildingOfficeIcon, MapPinIcon, CalendarIcon, BadgeCheckIcon, ShieldCheckIcon, EyeIcon, HistoryIcon, XIcon, MagnifyingGlassIcon, ClockIcon, AlertCircleIcon, InfoIcon, GraduationCapIcon } from '@/components/ui/icons'
 import { useToast } from '@/composables/useToast'
+import { studentApi, type StudentAdmissionResult, type StudentApplication } from '@/services/api'
+
+interface ResultView {
+  id: string
+  studentName: string
+  school: string
+  schoolLabel: string
+  schoolType: string
+  district: string
+  schoolYear: string
+  programCode: string
+  method: string
+  priority: string
+  score: string
+  priorityScore: string
+  status: string
+  statusText: string
+  submittedAt: string
+  publishedAt: string
+}
+interface SearchHistoryEntry {
+  query: string
+  result: ResultView | null
+  timestamp: Date
+}
 
 const historyColumns = [
-  { key: 'query', label: 'Mã hồ sơ', width: '160px' },
-  { key: 'status', label: 'Trạng thái', width: '140px' },
-  { key: 'result', label: 'Học sinh', minWidth: '180px' },
-  { key: 'timestamp', label: 'Thời gian', width: '180px' },
-  { key: 'actions', label: '', width: '60px', sortable: false }
-] as const
-
-const router = useRouter()
-const { success, error, warning, info } = useToast()
-
-// Mock data for search results
-const mockResults = [
-  {
-    id: 'HS2026-001234',
-    studentName: 'NGUYỄN VĂN A',
-    dob: '12/05/2014',
-    school: 'THPT Chuyên Phan Bội Châu',
-    province: 'Nghệ An',
-    schoolYear: '2026 - 2027',
-    educationLevel: 'Cấp 3 (THPT)',
-    wish: 1,
-    method: 'Xét tuyển thẳng',
-    priority: 'Đối tượng ưu tiên',
-    score: '38.5',
-    status: 'approved',
-    statusText: 'Trúng tuyển',
-    submittedAt: '15/05/2024 14:30',
-    reviewedAt: '20/06/2024 09:15',
-    admissionLetter: true
-  },
-  {
-    id: 'HS2026-001235',
-    studentName: 'TRẦN THỊ B',
-    dob: '23/08/2014',
-    school: 'THPT Lương Thế Vinh',
-    province: 'Hà Nội',
-    schoolYear: '2026 - 2027',
-    educationLevel: 'Cấp 3 (THPT)',
-    wish: 2,
-    method: 'Xét điểm thi',
-    priority: 'Không',
-    score: '32.75',
-    status: 'approved',
-    statusText: 'Trúng tuyển',
-    submittedAt: '10/05/2024 09:15',
-    reviewedAt: '22/06/2024 14:20',
-    admissionLetter: true
-  },
-  {
-    id: 'HS2026-001236',
-    studentName: 'LÊ VĂN C',
-    dob: '05/11/2014',
-    school: 'THPT Nguyễn Huệ',
-    province: 'TP. Hồ Chí Minh',
-    schoolYear: '2026 - 2027',
-    educationLevel: 'Cấp 3 (THPT)',
-    wish: 1,
-    method: 'Xét điểm thi',
-    priority: 'Không',
-    score: '28.00',
-    status: 'rejected',
-    statusText: 'Không trúng tuyển',
-    submittedAt: '18/05/2024 16:45',
-    reviewedAt: '25/06/2024 10:30',
-    admissionLetter: false
-  }
+  { key: 'query', header: 'Mã hồ sơ', width: '160px' },
+  { key: 'status', header: 'Trạng thái', width: '140px' },
+  { key: 'result', header: 'Học sinh', width: '180px' },
+  { key: 'time', header: 'Thời gian', width: '180px' },
+  { key: 'actions', header: '', width: '60px', sortable: false }
 ]
 
-// Search state
+const { success, error, warning, info } = useToast()
 const searchQuery = ref('')
 const isSearching = ref(false)
-const searchResult = ref<typeof mockResults[0] | null>(null)
-const searchHistory = ref<Array<{ query: string; result: typeof mockResults[0] | null; timestamp: Date }>>([])
+const searchResult = ref<ResultView | null>(null)
+const unpublishedApplication = ref<StudentApplication | null>(null)
+const searchHistory = ref<SearchHistoryEntry[]>([])
 const hasSearched = ref(false)
 const showHistory = ref(true)
+const studentName = ref('')
+const applications = ref<StudentApplication[]>([])
+const applicationsLoaded = ref(false)
+const publishedResults = ref<StudentAdmissionResult[]>([])
+const loadError = ref('')
+const HISTORY_KEY = 'student_result_search_history'
 
-// Load history from localStorage
-onMounted(() => {
-  const saved = localStorage.getItem('result_search_history')
-  if (saved) {
-    try {
-      searchHistory.value = JSON.parse(saved).map((h: any) => ({
-        ...h,
-        timestamp: new Date(h.timestamp)
-      }))
-    } catch {
-      searchHistory.value = []
-    }
+const formatDate = (value?: string | null) => {
+  if (!value) return '—'
+  return new Date(value).toLocaleString('vi-VN', {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  })
+}
+
+const translateMethod = (value?: string | null) => {
+  const labels: Record<string, string> = {
+    xet_tuyen_thang: 'Xét tuyển thẳng', xet_hoc_ba: 'Xét học bạ',
+    thi_tuyen_sinh: 'Thi tuyển sinh', xet_ket_hop: 'Xét tuyển kết hợp', khac: 'Khác'
   }
-})
+  return value ? labels[value] || value : '—'
+}
+
+const translatePriority = (value?: string | null) => {
+  const labels: Record<string, string> = {
+    doi_tuong_uu_tien: 'Đối tượng ưu tiên', doi_tuong_khuyen_khich: 'Đối tượng khuyến khích',
+    khong_uu_tien: 'Không ưu tiên'
+  }
+  return value ? labels[value] || value : '—'
+}
+
+const schoolTypeLabel = (value: string) => {
+  const labels: Record<string, string> = {
+    primary: 'Tiểu học',
+    secondary: 'Trung học',
+    lower_secondary: 'Trung học cơ sở',
+    upper_secondary: 'Trung học phổ thông',
+    combined: 'Liên cấp',
+    other: 'Khác'
+  }
+  return labels[value] || value
+}
+
+const toResultView = (result: StudentAdmissionResult): ResultView => {
+  const application = applications.value.find(item => item.id === result.application_id)
+  const choice = application?.choices[0]
+  const states: Record<string, { status: string; label: string }> = {
+    admitted: { status: 'approved', label: 'Trúng tuyển' },
+    waitlisted: { status: 'pending', label: 'Danh sách chờ' },
+    not_admitted: { status: 'rejected', label: 'Không trúng tuyển' },
+    pending: { status: 'pending', label: 'Đang chờ kết quả' }
+  }
+  const state = states[result.result_code] || { status: 'pending', label: 'Đang chờ kết quả' }
+  const score = result.total_score ?? result.score
+  const isAdmitted = result.result_code === 'admitted'
+  return {
+    id: result.application_no,
+    studentName: studentName.value || '—',
+    school: result.admitted_school_name || choice?.school_name || '—',
+    schoolLabel: isAdmitted ? 'Trường trúng tuyển' : 'Trường đăng ký nguyện vọng đầu',
+    schoolType: result.admitted_school_type || choice?.school_type || '',
+    district: result.admitted_district_name || choice?.district_name || '',
+    schoolYear: application?.academic_year_name || '—',
+    programCode: result.admitted_program_code || choice?.program_code || '',
+    method: translateMethod(result.admission_method),
+    priority: translatePriority(result.priority_category),
+    score: score == null ? '—' : Number(score).toFixed(2),
+    priorityScore: result.priority_score == null ? '' : Number(result.priority_score).toFixed(2),
+    status: state.status,
+    statusText: state.label,
+    submittedAt: formatDate(result.submitted_at),
+    publishedAt: formatDate(result.published_at)
+  }
+}
 
 const saveHistory = () => {
-  localStorage.setItem('result_search_history', JSON.stringify(searchHistory.value.slice(0, 20)))
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(searchHistory.value.slice(0, 20).map(item => ({
+    query: item.query,
+    timestamp: item.timestamp.toISOString()
+  }))))
 }
 
-const validateRecordId = (id: string) => {
-  // Format: HS + year + 6 digits or similar
-  return /^HS\d{4}-\d{6}$/i.test(id.trim())
+const loadHistory = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') as Array<{ query: string; timestamp: string }>
+    const ownResults = new Map(publishedResults.value.map(result => [result.application_no.toUpperCase(), toResultView(result)]))
+    searchHistory.value = saved
+      .filter(item => ownResults.has(item.query.toUpperCase()))
+      .map(item => ({
+        query: item.query,
+        result: ownResults.get(item.query.toUpperCase()) || null,
+        timestamp: new Date(item.timestamp)
+      }))
+  } catch {
+    searchHistory.value = []
+  }
 }
+
+onMounted(async () => {
+  const [profileResult, applicationResult, resultsResult] = await Promise.allSettled([
+    studentApi.getProfile(), studentApi.listApplications(), studentApi.listResults()
+  ])
+  if (profileResult.status === 'fulfilled') {
+    studentName.value = profileResult.value.full_name
+  }
+  if (applicationResult.status === 'fulfilled') {
+    applications.value = applicationResult.value
+    applicationsLoaded.value = true
+  }
+  if (resultsResult.status === 'fulfilled') publishedResults.value = resultsResult.value
+  if (profileResult.status === 'rejected' || applicationResult.status === 'rejected' || resultsResult.status === 'rejected') {
+    loadError.value = 'Không thể tải dữ liệu kết quả của tài khoản này.'
+    error('Không tải được dữ liệu', loadError.value)
+  }
+  loadHistory()
+})
+
+const validateRecordId = (id: string) => id.trim().length > 0 && id.trim().length <= 60
 
 const search = async () => {
   const query = searchQuery.value.trim().toUpperCase()
-
   if (!query) {
     warning('Thiếu thông tin', 'Vui lòng nhập mã hồ sơ')
     return
   }
-
   if (!validateRecordId(query)) {
-    error('Mã hồ sơ không hợp lệ', 'Mã hồ sơ phải có định dạng: HS2026-001234')
+    error('Mã hồ sơ không hợp lệ', 'Mã hồ sơ không được vượt quá 60 ký tự')
     return
   }
 
   isSearching.value = true
   hasSearched.value = true
   showHistory.value = false
-
-  // Simulate API call
-  await new Promise(resolve => setTimeout(resolve, 800))
-
-  const found = mockResults.find(r => r.id.toUpperCase() === query)
-  searchResult.value = found || null
-
-  // Add to history
-  searchHistory.value.unshift({
-    query,
-    result: found || null,
-    timestamp: new Date()
-  })
-  searchHistory.value = searchHistory.value.slice(0, 20)
-  saveHistory()
-
-  isSearching.value = false
-
-  if (found) {
-    success('Tìm thấy kết quả', `Mã hồ sơ ${query} - ${found.statusText}`)
-  } else {
-    error('Không tìm thấy', `Không có hồ sơ nào khớp với mã ${query}`)
+  searchResult.value = null
+  unpublishedApplication.value = null
+  try {
+    const result = await studentApi.getResult(query)
+    searchResult.value = toResultView(result)
+    success('Tìm thấy kết quả', `Mã hồ sơ ${query} - ${searchResult.value.statusText}`)
+  } catch (requestError: any) {
+    if (requestError?.response?.status === 404) {
+      unpublishedApplication.value = applications.value.find(
+        application => application.application_no.toUpperCase() === query
+      ) || null
+      if (unpublishedApplication.value) {
+        info('Chưa công bố kết quả', `Hồ sơ ${query} đã được ghi nhận nhưng chưa có kết quả công bố.`)
+      } else if (!applicationsLoaded.value) {
+        error('Chưa thể xác minh', 'Không thể đối chiếu mã hồ sơ với dữ liệu của tài khoản này. Vui lòng thử lại.')
+      } else {
+        error('Không tìm thấy', `Không tìm thấy hồ sơ của tài khoản này với mã ${query}.`)
+      }
+    } else {
+      error('Tra cứu thất bại', 'Không thể kết nối để tra cứu kết quả. Vui lòng thử lại.')
+    }
+  } finally {
+    searchHistory.value.unshift({ query, result: searchResult.value, timestamp: new Date() })
+    searchHistory.value = searchHistory.value.slice(0, 20)
+    saveHistory()
+    isSearching.value = false
   }
 }
 
 const clearSearch = () => {
   searchQuery.value = ''
   searchResult.value = null
+  unpublishedApplication.value = null
   hasSearched.value = false
   showHistory.value = true
   info('Đã xóa', 'Đã xóa kết quả tra cứu')
 }
 
-const viewDetail = (recordId: string) => {
-  const found = mockResults.find(r => r.id === recordId)
-  if (found) {
-    searchQuery.value = recordId
-    searchResult.value = found
-    hasSearched.value = true
-    showHistory.value = false
-  }
-}
-
-const downloadAdmissionLetter = (record: typeof mockResults[0]) => {
-  if (record.admissionLetter) {
-    success('Đang tải xuống', `Thông báo nhập học cho ${record.studentName}`)
-  } else {
-    warning('Không có thông báo', 'Hồ sơ này không có thông báo nhập học')
-  }
+const viewDetail = (record: string | SearchHistoryEntry) => {
+  const recordId = typeof record === 'string' ? record : record.query
+  const ownResult = publishedResults.value.find(result => result.application_no === recordId)
+  if (!ownResult) return
+  searchQuery.value = recordId
+  searchResult.value = toResultView(ownResult)
+  unpublishedApplication.value = null
+  hasSearched.value = true
+  showHistory.value = false
 }
 
 const getStatusConfig = (status: string) => {
-  const configs: Record<string, { variant: 'success' | 'error' | 'warning' | 'info' | 'neutral'; icon: string; label: string }> = {
-    approved: { variant: 'success', icon: 'ShieldCheckIcon', label: 'Trúng tuyển' },
-    rejected: { variant: 'error', icon: 'XIcon', label: 'Không trúng tuyển' },
-    pending: { variant: 'warning', icon: 'ClockIcon', label: 'Đang xét duyệt' },
-    supplement: { variant: 'info', icon: 'AlertCircleIcon', label: 'Bổ sung hồ sơ' }
+  const configs: Record<string, { variant: 'success' | 'error' | 'warning' | 'info' | 'neutral'; icon: Component; label: string }> = {
+    approved: { variant: 'success', icon: ShieldCheckIcon, label: 'Trúng tuyển' },
+    rejected: { variant: 'error', icon: XIcon, label: 'Không trúng tuyển' },
+    pending: { variant: 'warning', icon: ClockIcon, label: 'Đang xét duyệt' },
+    supplement: { variant: 'info', icon: AlertCircleIcon, label: 'Bổ sung hồ sơ' }
   }
-  return configs[status] || { variant: 'neutral', icon: 'InfoIcon', label: status }
+  return configs[status] || { variant: 'neutral', icon: InfoIcon, label: status }
 }
 
-const formatDate = (date: Date) => {
-  return date.toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
+const formatHistoryDate = (date: Date) => date.toLocaleString('vi-VN', {
+  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+})
 </script>
 
 <template>
   <PageLayout title="Tra cứu kết quả" subtitle="Nhập mã hồ sơ để xem kết quả tuyển sinh của bạn">
     <template #default>
       <div class="result__container">
+        <Alert v-if="loadError" type="warning" title="Dữ liệu chưa đầy đủ">{{ loadError }}</Alert>
         <!-- Search Hero Section -->
         <section class="result__search-section" aria-labelledby="search-title">
           <Card variant="elevated" padding="lg" class="result__search-card">
@@ -216,7 +263,7 @@ const formatDate = (date: Date) => {
                     TRA CỨU KẾT QUẢ
                   </Badge>
                   <h1 id="search-title" class="result__search-title">Tra cứu kết quả tuyển sinh</h1>
-                  <p class="result__search-desc">Nhập mã hồ sơ (ví dụ: HS2026-001234) để xem kết quả xét tuyển của bạn</p>
+                  <p class="result__search-desc">Nhập mã hồ sơ của bạn để xem kết quả xét tuyển đã công bố</p>
                 </div>
                 <div class="result__search-illustration" aria-hidden="true">
                   <MagnifyingGlassIcon class="result__search-icon" />
@@ -229,16 +276,17 @@ const formatDate = (date: Date) => {
                   <Input
                     id="record-id"
                     v-model="searchQuery"
-                    placeholder="HS2026-001234"
-                    :loading="isSearching"
-                    :error="hasSearched && searchQuery && !validateRecordId(searchQuery) ? 'Mã hồ sơ không đúng định dạng (HS2026-001234)' : undefined"
+                    placeholder="Nhập mã hồ sơ đã được cấp"
+                    :error="hasSearched && searchQuery && !validateRecordId(searchQuery) ? 'Mã hồ sơ tối đa 60 ký tự' : undefined"
+                    :disabled="isSearching"
                     @keydown.enter="search"
                     autocomplete="off"
                     inputmode="text"
+                    :maxlength="60"
                     class="result__input"
                   />
                   <div class="result__input-hint">
-                    <span>Mã hồ sơ bắt đầu bằng <strong>HS</strong> + năm + 6 số</span>
+                    <span>Nhập chính xác mã hồ sơ đã được cấp</span>
                     <kbd class="result__kbd">Enter</kbd>
                     <span>để tra cứu</span>
                   </div>
@@ -294,9 +342,6 @@ const formatDate = (date: Date) => {
               </div>
 
               <div class="result__detail-actions">
-                <Button variant="outline" size="md" icon="DownloadIcon" @click="downloadAdmissionLetter(searchResult)" :disabled="!searchResult.admissionLetter">
-                  Tải thông báo
-                </Button>
                 <Button variant="primary" size="md" icon="EyeIcon" @click="$router.push('/student/info')">
                   Xem hồ sơ
                 </Button>
@@ -310,18 +355,28 @@ const formatDate = (date: Date) => {
                   <BuildingOfficeIcon aria-hidden="true" />
                 </div>
                 <div class="result__info-content">
-                  <span class="result__info-label">Trường trúng tuyển</span>
+                  <span class="result__info-label">{{ searchResult.schoolLabel }}</span>
                   <p class="result__info-value">{{ searchResult.school }}</p>
                 </div>
               </div>
 
-              <div class="result__info-item">
+              <div v-if="searchResult.schoolType" class="result__info-item">
+                <div class="result__info-icon result__info-icon--location">
+                  <GraduationCapIcon aria-hidden="true" />
+                </div>
+                <div class="result__info-content">
+                  <span class="result__info-label">Loại trường</span>
+                  <p class="result__info-value">{{ schoolTypeLabel(searchResult.schoolType) }}</p>
+                </div>
+              </div>
+
+              <div v-if="searchResult.district" class="result__info-item">
                 <div class="result__info-icon result__info-icon--location">
                   <MapPinIcon aria-hidden="true" />
                 </div>
                 <div class="result__info-content">
-                  <span class="result__info-label">Tỉnh / Thành phố</span>
-                  <p class="result__info-value">{{ searchResult.province }}</p>
+                  <span class="result__info-label">Quận / huyện</span>
+                  <p class="result__info-value">{{ searchResult.district }}</p>
                 </div>
               </div>
 
@@ -335,26 +390,15 @@ const formatDate = (date: Date) => {
                 </div>
               </div>
 
-              <div class="result__info-item">
-                <div class="result__info-icon result__info-icon--level">
-                  <GraduationCapIcon aria-hidden="true" />
-                </div>
-                <div class="result__info-content">
-                  <span class="result__info-label">Cấp học</span>
-                  <p class="result__info-value">{{ searchResult.educationLevel }}</p>
-                </div>
-              </div>
-
-              <div class="result__info-item">
+              <div v-if="searchResult.programCode" class="result__info-item">
                 <div class="result__info-icon result__info-icon--wish">
                   <AwardIcon aria-hidden="true" />
                 </div>
                 <div class="result__info-content">
-                  <span class="result__info-label">Nguyện vọng</span>
-                  <p class="result__info-value">Nguyện vọng {{ searchResult.wish }}</p>
+                  <span class="result__info-label">Mã chương trình</span>
+                  <p class="result__info-value">{{ searchResult.programCode }}</p>
                 </div>
               </div>
-
               <div class="result__info-item">
                 <div class="result__info-icon result__info-icon--method">
                   <BadgeCheckIcon aria-hidden="true" />
@@ -384,6 +428,15 @@ const formatDate = (date: Date) => {
                   <p class="result__info-value result__score">{{ searchResult.score }} điểm</p>
                 </div>
               </div>
+              <div v-if="searchResult.priorityScore" class="result__info-item">
+                <div class="result__info-icon result__info-icon--priority">
+                  <ShieldCheckIcon aria-hidden="true" />
+                </div>
+                <div class="result__info-content">
+                  <span class="result__info-label">Điểm ưu tiên</span>
+                  <p class="result__info-value">{{ searchResult.priorityScore }} điểm</p>
+                </div>
+              </div>
             </div>
 
             <!-- Notice Box -->
@@ -406,8 +459,8 @@ const formatDate = (date: Date) => {
             <Alert
               v-else
               type="warning"
-              title="Hồ sơ đang được xử lý"
-              :description="`Kết quả xét tuyển cho mã hồ sơ ${searchResult.id} chưa công bố. Vui lòng theo dõi thông báo từ Sở Giáo dục & Đào tạo. Thời gian dự kiến: cuối tháng 6.`"
+              title="Chưa có quyết định tuyển sinh"
+              :description="`Kết quả cho mã hồ sơ ${searchResult.id} chưa có quyết định cuối cùng.`"
               :closable="false"
               class="result__notice"
             />
@@ -428,25 +481,33 @@ const formatDate = (date: Date) => {
                     <p class="result__timeline-label">Đã nộp hồ sơ đăng ký</p>
                   </div>
                 </div>
-                <div class="result__timeline-item" :class="searchResult.status === 'approved' ? 'result__timeline-item--completed' : 'result__timeline-item--current'">
+                <div class="result__timeline-item result__timeline-item--completed">
                   <div class="result__timeline-marker" aria-hidden="true">
                     <span class="result__timeline-dot" />
                   </div>
                   <div class="result__timeline-content">
-                    <time class="result__timeline-time">{{ searchResult.reviewedAt }}</time>
-                    <p class="result__timeline-label">{{ searchResult.status === 'approved' ? 'Hồ sơ được duyệt' : 'Đang chờ kết quả duyệt' }}</p>
-                  </div>
-                </div>
-                <div v-if="searchResult.status === 'approved'" class="result__timeline-item result__timeline-item--current">
-                  <div class="result__timeline-marker" aria-hidden="true">
-                    <span class="result__timeline-dot" />
-                  </div>
-                  <div class="result__timeline-content">
-                    <time class="result__timeline-time">Chờ thông báo</time>
-                    <p class="result__timeline-label">Công bố kết quả & Thông báo nhập học</p>
+                    <time class="result__timeline-time">{{ searchResult.publishedAt }}</time>
+                    <p class="result__timeline-label">Kết quả đã được công bố</p>
                   </div>
                 </div>
               </div>
+            </div>
+          </Card>
+        </section>
+
+        <section v-else-if="hasSearched && unpublishedApplication" class="result__empty-section" aria-labelledby="unpublished-title">
+          <Card variant="outlined" padding="lg" class="result__empty-card">
+            <div class="result__empty-content">
+              <div class="result__empty-icon" aria-hidden="true"><ClockIcon /></div>
+              <h2 id="unpublished-title" class="result__empty-title">Hồ sơ chưa có kết quả công bố</h2>
+              <p class="result__empty-desc">
+                Mã hồ sơ <strong>{{ unpublishedApplication.application_no }}</strong> thuộc tài khoản của bạn
+                cho đợt <strong>{{ unpublishedApplication.exam_name }}</strong>
+                ({{ unpublishedApplication.academic_year_name }}). Kết quả sẽ hiển thị tại đây sau khi được công bố.
+              </p>
+              <Button variant="primary" size="lg" icon="SearchIcon" @click="clearSearch" class="result__empty-btn">
+                Tra cứu mã khác
+              </Button>
             </div>
           </Card>
         </section>
@@ -463,7 +524,7 @@ const formatDate = (date: Date) => {
               <div class="result__empty-tips">
                 <h4>Một số lưu ý:</h4>
                 <ul>
-                  <li>Mã hồ sơ đúng định dạng: <code>HS2026-001234</code></li>
+                  <li>Mã hồ sơ có thể bao gồm chữ cái, chữ số và dấu gạch nối</li>
                   <li>Kiểm tra kỹ năm học (ví dụ: 2026 cho năm học 2026-2027)</li>
                   <li>Mã hồ sơ phân biệt chữ hoa/chữ thường</li>
                   <li>Kết quả thường công bố vào cuối tháng 6</li>
@@ -520,7 +581,7 @@ const formatDate = (date: Date) => {
               </template>
 
               <template #cell-time="{ row }">
-                <time class="result__history-time">{{ formatDate(row.timestamp) }}</time>
+                <time class="result__history-time">{{ formatHistoryDate(row.timestamp) }}</time>
               </template>
 
               <template #cell-actions="{ row }">
@@ -652,14 +713,7 @@ const formatDate = (date: Date) => {
 }
 
 .result__input {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(8px);
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  box-shadow: var(--shadow-md);
-}
-.result__input:focus {
-  border-color: white;
-  box-shadow: var(--shadow-lg), 0 0 0 4px rgba(255, 255, 255, 0.3);
+  min-width: 0;
 }
 
 .result__input-hint {

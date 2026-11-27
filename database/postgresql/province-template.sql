@@ -66,6 +66,20 @@ CREATE TABLE IF NOT EXISTS admissions.schools (
 CREATE INDEX IF NOT EXISTS schools_district_idx
     ON admissions.schools (district_id);
 
+CREATE TABLE IF NOT EXISTS admissions.classes (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    school_id       UUID NOT NULL REFERENCES admissions.schools (id) ON DELETE CASCADE,
+    academic_year_id UUID NOT NULL
+                    REFERENCES admissions.academic_years (id) ON DELETE RESTRICT,
+    class_code      VARCHAR(50) NOT NULL,
+    class_name      VARCHAR(150) NOT NULL,
+    grade_level     SMALLINT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT classes_school_year_code_unique UNIQUE (school_id, academic_year_id, class_code),
+    CONSTRAINT classes_grade_check CHECK (grade_level BETWEEN 1 AND 12)
+);
+
 -- Users authenticate centrally. These IDs deliberately have no cross-database FK.
 CREATE TABLE IF NOT EXISTS admissions.local_account_assignments (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -401,20 +415,6 @@ CREATE INDEX IF NOT EXISTS admission_results_class_idx
 CREATE INDEX IF NOT EXISTS admission_results_method_idx
     ON admissions.admission_results (admission_method)
     WHERE admission_method IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS admissions.classes (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    school_id       UUID NOT NULL REFERENCES admissions.schools (id) ON DELETE CASCADE,
-    academic_year_id UUID NOT NULL
-                    REFERENCES admissions.academic_years (id) ON DELETE RESTRICT,
-    class_code      VARCHAR(50) NOT NULL,
-    class_name      VARCHAR(150) NOT NULL,
-    grade_level     SMALLINT NOT NULL,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT classes_school_year_code_unique UNIQUE (school_id, academic_year_id, class_code),
-    CONSTRAINT classes_grade_check CHECK (grade_level BETWEEN 1 AND 12)
-);
 
 CREATE TABLE IF NOT EXISTS admissions.class_students (
     class_id        UUID NOT NULL REFERENCES admissions.classes (id) ON DELETE CASCADE,

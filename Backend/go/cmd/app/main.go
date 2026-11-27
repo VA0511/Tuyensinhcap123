@@ -19,6 +19,7 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/repository"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/student_usecase"
 )
 
 func main() {
@@ -33,7 +34,7 @@ func main() {
 	// Initialize database connection pool
 	dbPool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		log.Fatal("Unable to initialize the central database connection")
 	}
 	defer dbPool.Close()
 
@@ -41,21 +42,37 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := dbPool.Ping(ctx); err != nil {
-		log.Fatalf("Failed to ping database: %v", err)
+		log.Fatal("Unable to connect to the central database")
 	}
 	log.Println("Database connected successfully")
+
+	studentDBPool := dbPool
+	if cfg.ProvinceDatabaseURL != "" && cfg.ProvinceDatabaseURL != cfg.DatabaseURL {
+		studentDBPool, err = pgxpool.New(context.Background(), cfg.ProvinceDatabaseURL)
+		if err != nil {
+			log.Fatal("Unable to initialize the province database connection")
+		}
+		defer studentDBPool.Close()
+		if err := studentDBPool.Ping(ctx); err != nil {
+			log.Fatal("Unable to connect to the province database")
+		}
+		log.Println("Province database connected successfully")
+	}
 
 	// Initialize repositories
 	accountRepo := repository.NewAccountRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
+	studentRepo := repository.NewStudentRepository(studentDBPool)
 
 	// Initialize use cases
 	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry)
 	accountUC := account_usecase.NewAccountUseCase(accountRepo)
+	studentUC := student_usecase.NewStudentUseCase(studentRepo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authUC)
 	accountHandler := handlers.NewAccountHandler(accountUC)
+	studentHandler := handlers.NewStudentHandler(studentUC)
 
 	// Initialize Echo
 	e := echo.New()
@@ -66,9 +83,9 @@ func main() {
 	e.Use(echoMiddleware.Logger())
 	e.Use(echoMiddleware.Recover())
 	e.Use(echoMiddleware.CORSWithConfig(echoMiddleware.CORSConfig{
-		AllowOrigins: []string{"http://localhost:3000", "http://localhost:3001", "http://localhost:5173"},
-		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions},
-		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
+		AllowOrigins:     []string{"http://localhost:3000", "http://localhost:3001", "http://localhost:5173"},
+		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions},
+		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization},
 		AllowCredentials: true,
 	}))
 
@@ -81,6 +98,7 @@ func main() {
 	api := e.Group("/api/v1")
 	routes.RegisterAuthRoutes(api, authHandler, authUC)
 	routes.RegisterAccountRoutes(api, accountHandler, authUC)
+	routes.RegisterStudentRoutes(api, studentHandler)
 
 	// Start server
 	go func() {
@@ -106,10 +124,11 @@ func main() {
 }
 
 type Config struct {
-	DatabaseURL string
-	Port        string
-	JWTSecret   string
-	JWTExpiry   time.Duration
+	DatabaseURL         string
+	ProvinceDatabaseURL string
+	Port                string
+	JWTSecret           string
+	JWTExpiry           time.Duration
 }
 
 func loadConfig() *Config {
@@ -121,10 +140,11 @@ func loadConfig() *Config {
 	}
 
 	return &Config{
-		DatabaseURL: getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable"),
-		Port:        getEnv("PORT", "8080"),
-		JWTSecret:   getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
-		JWTExpiry:   jwtExpiry,
+		DatabaseURL:         getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable"),
+		ProvinceDatabaseURL: os.Getenv("PROVINCE_DATABASE_URL"),
+		Port:                getEnv("PORT", "8080"),
+		JWTSecret:           getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
+		JWTExpiry:           jwtExpiry,
 	}
 }
 

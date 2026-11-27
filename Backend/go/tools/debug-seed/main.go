@@ -1,12 +1,9 @@
 package main
 
 import (
-	"context"
 	"log"
 	"os"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func splitSQLStatements(sql string) []string {
@@ -48,41 +45,18 @@ func splitSQLStatements(sql string) []string {
 }
 
 func main() {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://postgres:Vuanhhust2005@localhost:5432/Hanoi_testdb?sslmode=disable"
-	}
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
-	}
-	defer pool.Close()
-
-	// Read and execute the province seed
-	content, err := os.ReadFile("../../database/postgresql/seed-province-hanoi.sql")
+	content, err := os.ReadFile("../../database/postgresql/seed-central.sql")
 	if err != nil {
 		log.Fatalf("Failed to read seed file: %v", err)
 	}
 
-	log.Println("Running province seed...")
-	sqlContent := strings.ReplaceAll(string(content), "HN", "HN")
-
-	statements := splitSQLStatements(sqlContent)
-	executed := 0
-	for _, stmt := range statements {
+	statements := splitSQLStatements(string(content))
+	log.Printf("Total statements: %d", len(statements))
+	for i, stmt := range statements {
 		stmt = strings.TrimSpace(stmt)
 		if stmt == "" || strings.HasPrefix(stmt, "--") {
 			continue
 		}
-		_, err = pool.Exec(ctx, stmt)
-		if err != nil {
-			log.Printf("Warning: Seed statement failed: %v", err)
-		} else {
-			executed++
-		}
+		log.Printf("Statement %d length: %d bytes", i, len(stmt))
 	}
-	log.Printf("Executed %d seed statements", executed)
-	log.Println("Province seed completed")
 }

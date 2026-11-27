@@ -74,6 +74,104 @@ export interface ChangePasswordRequest {
   new_password: string
 }
 
+export interface StudentGuardian {
+  full_name: string
+  phone?: string | null
+  email?: string | null
+  relationship: string
+  occupation?: string | null
+  address?: string | null
+}
+
+export interface StudentProfile {
+  id: string
+  student_code: string
+  first_name: string
+  last_name: string
+  full_name: string
+  date_of_birth: string
+  gender?: string | null
+  address?: string | null
+  status: string
+  school_name?: string | null
+  school_type?: string | null
+  district_name?: string | null
+  class_name?: string | null
+  class_year_name?: string | null
+  guardian?: StudentGuardian | null
+}
+
+export interface StudentApplicationChoice {
+  choice_number: number
+  school_id: string
+  school_code: string
+  school_name: string
+  school_type: string
+  district_name?: string | null
+  program_code?: string | null
+  program_name?: string | null
+}
+
+export interface StudentApplication {
+  id: string
+  application_no: string
+  exam_id: string
+  exam_code: string
+  exam_name: string
+  academic_year_code: string
+  academic_year_name: string
+  application_opens_at?: string | null
+  application_closes_at?: string | null
+  exam_date?: string | null
+  status: string
+  current_school_name?: string | null
+  submitted_at?: string | null
+  reviewed_at?: string | null
+  review_note?: string | null
+  created_at: string
+  choices: StudentApplicationChoice[]
+}
+
+export interface StudentAdmissionOptions {
+  exams: Array<{
+    id: string
+    exam_code: string
+    exam_name: string
+    academic_year_code: string
+    academic_year_name: string
+    application_opens_at?: string | null
+    application_closes_at?: string | null
+    exam_date?: string | null
+  }>
+  schools: Array<{
+    id: string
+    school_code: string
+    school_name: string
+    school_type: string
+    district_name?: string | null
+    program_code: string
+    program_name: string
+  }>
+}
+
+export interface StudentAdmissionResult {
+  application_id: string
+  application_no: string
+  exam_name: string
+  result_code: string
+  score?: number | null
+  priority_score?: number | null
+  total_score?: number | null
+  admission_method?: string | null
+  priority_category?: string | null
+  admitted_school_name?: string | null
+  admitted_school_type?: string | null
+  admitted_district_name?: string | null
+  admitted_program_code?: string | null
+  published_at?: string | null
+  submitted_at?: string | null
+}
+
 export interface ApiError {
   error: string
   message?: string
@@ -209,6 +307,51 @@ export const accountApi = {
   // Change password
   async changePassword(data: ChangePasswordRequest): Promise<void> {
     await apiClient.post('/accounts/change-password', data)
+  },
+}
+
+// Student-facing APIs; all records are scoped to the authenticated student.
+export const studentApi = {
+  async getProfile(): Promise<StudentProfile> {
+    const response = await apiClient.get<StudentProfile>('/students/profile')
+    return response.data
+  },
+
+  async getAdmissionOptions(examId?: string): Promise<StudentAdmissionOptions> {
+    const response = await apiClient.get<StudentAdmissionOptions>('/students/admission-options', {
+      params: examId ? { exam_id: examId } : undefined,
+    })
+    return response.data
+  },
+
+  async listApplications(): Promise<StudentApplication[]> {
+    const response = await apiClient.get<StudentApplication[]>('/students/applications')
+    return response.data
+  },
+
+  async getApplication(id: string): Promise<StudentApplication> {
+    const response = await apiClient.get<StudentApplication>(`/students/applications/${encodeURIComponent(id)}`)
+    return response.data
+  },
+
+  async createApplication(data: {
+    exam_id: string
+    choices: Array<{ school_id: string; program_code: string }>
+  }): Promise<StudentApplication> {
+    const response = await apiClient.post<StudentApplication>('/students/applications', data)
+    return response.data
+  },
+
+  async listResults(): Promise<StudentAdmissionResult[]> {
+    const response = await apiClient.get<StudentAdmissionResult[]>('/students/results')
+    return response.data
+  },
+
+  async getResult(applicationNo: string): Promise<StudentAdmissionResult> {
+    const response = await apiClient.get<StudentAdmissionResult>(
+      `/students/results/${encodeURIComponent(applicationNo)}`
+    )
+    return response.data
   },
 }
 

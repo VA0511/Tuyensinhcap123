@@ -6,16 +6,21 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sort"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tuyensinhcap123/backend/tools/internal/config"
 )
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
 func main() {
+	if err := config.LoadDotEnv(); err != nil {
+		log.Fatal("Unable to load the local environment file")
+	}
+
 	if len(os.Args) < 2 {
 		printUsage()
 		os.Exit(1)
@@ -23,16 +28,18 @@ func main() {
 
 	command := os.Args[1]
 
-	dbURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable")
-
 	switch command {
 	case "migrate":
-		runMigrations(dbURL)
+		runMigrations(requiredEnv("DATABASE_URL"), requiredEnv("PROVINCE_DATABASE_URL"))
 	case "seed":
-		runSeed(dbURL)
+		centralURL := requiredEnv("DATABASE_URL")
+		refuseSplitDatabaseSeed(centralURL)
+		runSeed(centralURL)
 	case "reset":
-		runMigrations(dbURL)
-		runSeed(dbURL)
+		centralURL := requiredEnv("DATABASE_URL")
+		refuseSplitDatabaseSeed(centralURL)
+		runMigrations(centralURL, centralURL)
+		runSeed(centralURL)
 	default:
 		fmt.Printf("Unknown command: %s\n", command)
 		printUsage()
@@ -43,52 +50,61 @@ func main() {
 func printUsage() {
 	fmt.Println("Usage: seeder <command>")
 	fmt.Println("Commands:")
-	fmt.Println("  migrate  - Run database migrations")
-	fmt.Println("  seed     - Run database seeders")
-	fmt.Println("  reset    - Run migrations and seeders")
+	fmt.Println("  migrate  - Run central and province migrations against their configured databases")
+	fmt.Println("  seed     - Run legacy single-database seeders")
+	fmt.Println("  reset    - Run migrations and legacy single-database seeders")
 }
 
-func getEnv(key, defaultValue string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
+func requiredEnv(key string) string {
+	value, err := config.Required(key)
+	if err != nil {
+		log.Fatal(err)
 	}
-	return defaultValue
+	return value
 }
 
-func runMigrations(dbURL string) {
+func refuseSplitDatabaseSeed(centralURL string) {
+	provinceURL := strings.TrimSpace(os.Getenv("PROVINCE_DATABASE_URL"))
+	if provinceURL != "" && provinceURL != centralURL {
+		log.Fatal("The legacy seed/reset workflow does not support separate central and province databases")
+	}
+}
+
+type migrationTarget struct {
+	file     string
+	database string
+	url      string
+}
+
+func migrationTargets(centralURL, provinceURL string) []migrationTarget {
+	return []migrationTarget{
+		{file: "01_create_core_schema.sql", database: "central", url: centralURL},
+		{file: "02_create_province_schema.sql", database: "province", url: provinceURL},
+	}
+}
+
+func runMigrations(centralURL, provinceURL string) {
 	ctx := context.Background()
-
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
-	}
-	defer pool.Close()
-
-	// Read migration files
-	entries, err := migrationsFS.ReadDir("migrations")
-	if err != nil {
-		log.Fatalf("Failed to read migrations directory: %v", err)
-	}
-
-	var migrationFiles []string
-	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".sql") {
-			migrationFiles = append(migrationFiles, entry.Name())
-		}
-	}
-
-	sort.Strings(migrationFiles)
-
-	for _, file := range migrationFiles {
-		content, err := migrationsFS.ReadFile("migrations/" + file)
+	for _, target := range migrationTargets(centralURL, provinceURL) {
+		content, err := migrationsFS.ReadFile("migrations/" + target.file)
 		if err != nil {
-			log.Fatalf("Failed to read migration %s: %v", file, err)
+			log.Fatalf("Unable to read embedded migration %s", target.file)
 		}
 
-		log.Printf("Running migration: %s", file)
+		pool, err := pgxpool.New(ctx, target.url)
+		if err != nil {
+			log.Fatalf("Invalid connection configuration for %s database", target.database)
+		}
+		if err := pool.Ping(ctx); err != nil {
+			pool.Close()
+			log.Fatalf("Unable to connect to %s database", target.database)
+		}
+
+		log.Printf("Applying %s to %s database", target.file, target.database)
 		_, err = pool.Exec(ctx, string(content))
+		pool.Close()
 		if err != nil {
-			log.Fatalf("Failed to execute migration %s: %v", file, err)
+			log.Fatalf("Failed to apply %s to %s database", target.file, target.database)
 		}
 	}
 
@@ -100,7 +116,7 @@ func runSeed(dbURL string) {
 
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
-		log.Fatalf("Failed to connect to database: %v", err)
+		log.Fatal("Unable to connect to the configured database")
 	}
 	defer pool.Close()
 
@@ -120,7 +136,7 @@ func seedCentral(ctx context.Context, pool *pgxpool.Pool) {
 	log.Println("Reading seed-central.sql...")
 	content, err := os.ReadFile("../../database/postgresql/seed-central.sql")
 	if err != nil {
-		log.Printf("Warning: Could not read seed-central.sql: %v", err)
+		log.Print("Warning: Unable to read seed-central.sql")
 		return
 	}
 	log.Printf("Read %d bytes from seed-central.sql", len(content))
@@ -128,14 +144,14 @@ func seedCentral(ctx context.Context, pool *pgxpool.Pool) {
 	statements := splitSQLStatements(string(content))
 	log.Printf("Found %d SQL statements", len(statements))
 	executed := 0
-	for _, stmt := range statements {
+	for statementNumber, stmt := range statements {
 		stmt = strings.TrimSpace(stmt)
 		if stmt == "" || strings.HasPrefix(stmt, "--") {
 			continue
 		}
 		_, err = pool.Exec(ctx, stmt)
 		if err != nil {
-			log.Printf("Warning: Seed statement failed: %v", err)
+			log.Printf("Warning: Central seed statement %d failed", statementNumber+1)
 		} else {
 			executed++
 		}
@@ -147,7 +163,7 @@ func seedProvinces(ctx context.Context, pool *pgxpool.Pool) {
 	// Get list of provinces
 	rows, err := pool.Query(ctx, "SELECT province_code FROM core.provinces WHERE is_active = true")
 	if err != nil {
-		log.Printf("Warning: Could not query provinces: %v", err)
+		log.Print("Warning: Unable to query active provinces")
 		return
 	}
 	defer rows.Close()
@@ -155,7 +171,7 @@ func seedProvinces(ctx context.Context, pool *pgxpool.Pool) {
 	for rows.Next() {
 		var provinceCode string
 		if err := rows.Scan(&provinceCode); err != nil {
-			log.Printf("Warning: Failed to scan province: %v", err)
+			log.Print("Warning: Unable to read an active province code")
 			continue
 		}
 
@@ -172,7 +188,7 @@ func seedProvince(ctx context.Context, pool *pgxpool.Pool, provinceCode string) 
 		// Try generic hanoi seed file
 		content, err = os.ReadFile("../../database/postgresql/seed-province-hanoi.sql")
 		if err != nil {
-			log.Printf("Warning: Could not read seed file for %s: %v", provinceCode, err)
+			log.Printf("Warning: Unable to read the province seed file for %s", provinceCode)
 			return
 		}
 	}
@@ -181,14 +197,14 @@ func seedProvince(ctx context.Context, pool *pgxpool.Pool, provinceCode string) 
 	sqlContent := strings.ReplaceAll(string(content), "HN", provinceCode)
 
 	statements := splitSQLStatements(sqlContent)
-	for _, stmt := range statements {
+	for statementNumber, stmt := range statements {
 		stmt = strings.TrimSpace(stmt)
 		if stmt == "" || strings.HasPrefix(stmt, "--") {
 			continue
 		}
 		_, err = pool.Exec(ctx, stmt)
 		if err != nil {
-			log.Printf("Warning: Seed statement failed for %s: %v", provinceCode, err)
+			log.Printf("Warning: Province seed statement %d failed for %s", statementNumber+1, provinceCode)
 		}
 	}
 }

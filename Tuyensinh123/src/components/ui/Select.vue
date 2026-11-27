@@ -21,6 +21,7 @@ interface Props {
   searchable?: boolean
   clearable?: boolean
   multiple?: boolean
+  required?: boolean
   name?: string
   id?: string
   ariaDescribedBy?: string
@@ -37,6 +38,7 @@ const props = withDefaults(defineProps<Props>(), {
   searchable: false,
   clearable: false,
   multiple: false,
+  required: false,
   name: undefined,
   id: undefined,
   ariaDescribedBy: undefined
@@ -67,18 +69,23 @@ const filteredOptions = computed(() => {
 })
 
 const groupedOptions = computed(() => {
-  const groups: Record<string, Option[]> = {}
+  const grouped = new Map<string, Option[]>()
   const ungrouped: Option[] = []
 
   filteredOptions.value.forEach(opt => {
     if (opt.group) {
-      if (!groups[opt.group]) groups[opt.group] = []
-      groups[opt.group].push(opt)
+      const options = grouped.get(opt.group)
+      if (options) {
+        options.push(opt)
+      } else {
+        grouped.set(opt.group, [opt])
+      }
     } else {
       ungrouped.push(opt)
     }
   })
 
+  const groups = Array.from(grouped, ([name, options]) => ({ name, options }))
   return { groups, ungrouped }
 })
 
@@ -168,8 +175,9 @@ const handleKeydown = (event: KeyboardEvent) => {
       break
     case 'Enter':
       event.preventDefault()
-      if (highlightedIndex.value >= 0 && options[highlightedIndex.value]) {
-        selectOption(options[highlightedIndex.value])
+      if (highlightedIndex.value >= 0) {
+        const selected = options[highlightedIndex.value]
+        if (selected) selectOption(selected)
       }
       break
     case 'Escape':
@@ -269,6 +277,7 @@ const ariaHaspopup = 'listbox'
       :aria-haspopup="ariaHaspopup"
       :aria-controls="ariaControls"
       :aria-invalid="!!props.error"
+      :aria-required="props.required || undefined"
       :aria-describedby="describedByIds"
       :aria-label="props.label"
     >
@@ -291,7 +300,7 @@ const ariaHaspopup = 'listbox'
       <div
         v-if="isOpen"
         class="select__dropdown"
-        :id="`${inputId.value}-listbox`"
+        :id="`${inputId}-listbox`"
         role="listbox"
         aria-label="Options"
       >
@@ -308,7 +317,7 @@ const ariaHaspopup = 'listbox'
             @blur="handleInputBlur"
             @keydown="handleKeydown"
             aria-autocomplete="list"
-            :aria-controls="`${inputId.value}-listbox`"
+            :aria-controls="`${inputId}-listbox`"
           />
         </div>
 
@@ -329,10 +338,10 @@ const ariaHaspopup = 'listbox'
             </template>
           </div>
 
-          <template v-for="(options, groupName) in groupedOptions.groups" :key="groupName">
-            <div class="select__group-label" role="presentation">{{ groupName }}</div>
-            <div class="select__group" role="group" :aria-label="groupName">
-              <template v-for="option in options" :key="option.value">
+          <template v-for="group in groupedOptions.groups" :key="group.name">
+            <div class="select__group-label" role="presentation">{{ group.name }}</div>
+            <div class="select__group" role="group" :aria-label="group.name">
+              <template v-for="option in group.options" :key="option.value">
                 <div
                   :class="getGroupOptionClasses(option, getOptionIndex(option))"
                   role="option"
@@ -356,12 +365,12 @@ const ariaHaspopup = 'listbox'
       </div>
     </transition>
 
-    <div v-if="props.error" :id="`${inputId.value}-error`" class="select__message select__message--error" role="alert">
+    <div v-if="props.error" :id="`${inputId}-error`" class="select__message select__message--error" role="alert">
       <AlertCircleIcon class="icon" style="width: 16px; height: 16px;" aria-hidden="true" />
       <span>{{ props.error }}</span>
     </div>
 
-    <div v-else-if="props.hint" :id="`${inputId.value}-hint`" class="select__message select__message--hint">
+    <div v-else-if="props.hint" :id="`${inputId}-hint`" class="select__message select__message--hint">
       {{ props.hint }}
     </div>
   </div>
@@ -369,6 +378,7 @@ const ariaHaspopup = 'listbox'
 
 <style scoped>
 .select-wrapper {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-1-5);

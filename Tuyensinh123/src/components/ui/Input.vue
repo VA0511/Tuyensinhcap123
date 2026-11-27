@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { XIcon, AlertCircleIcon, EyeIcon, EyeOffIcon } from '@/components/ui/icons'
+import { ref, computed, type Component } from 'vue'
+import { AlertCircleIcon, XIcon } from '@/components/ui/icons'
+import * as Icons from '@/components/ui/icons'
 
 interface Props {
   modelValue: string
@@ -15,12 +16,13 @@ interface Props {
   readonly?: boolean
   required?: boolean
   autocomplete?: string
-  icon?: string
-  iconTrailing?: string
   showPasswordToggle?: boolean
   name?: string
   id?: string
+  inputmode?: 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search'
   ariaDescribedBy?: string
+  icon?: keyof typeof Icons
+  iconTrailing?: keyof typeof Icons
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -41,6 +43,7 @@ const props = withDefaults(defineProps<Props>(), {
   showPasswordToggle: false,
   name: undefined,
   id: undefined,
+  inputmode: undefined,
   ariaDescribedBy: undefined
 })
 
@@ -58,6 +61,9 @@ const emit = defineEmits<{
 const inputRef = ref<HTMLInputElement>()
 const showPassword = ref(false)
 const isFocused = ref(false)
+const resolvedIcon = computed<Component | undefined>(() => props.icon ? Icons[props.icon] : undefined)
+const resolvedIconTrailing = computed<Component | undefined>(() => props.iconTrailing ? Icons[props.iconTrailing] : undefined)
+const passwordToggleIcon = computed(() => showPassword.value ? Icons.EyeOffIcon : Icons.EyeIcon)
 
 const inputType = computed(() => {
   if (props.type === 'password' && props.showPasswordToggle) {
@@ -93,6 +99,10 @@ const wrapperClasses = computed(() => {
 
 const containerClasses = computed(() => {
   let cls = 'input__container'
+  if (isFocused.value) cls += ' input__container--focused'
+  if (hasError.value) cls += ' input__container--error'
+  if (props.disabled) cls += ' input__container--disabled'
+  if (props.readonly) cls += ' input__container--readonly'
   if (props.icon) cls += ' input__container--with-icon'
   if (props.iconTrailing || props.showPasswordToggle || (hasError.value && !props.disabled)) {
     cls += ' input__container--with-icon-trailing'
@@ -156,8 +166,8 @@ const handleIconTrailingClick = (event: MouseEvent) => {
 
     <div :class="containerClasses">
       <component
-        v-if="props.icon"
-        :is="props.icon"
+        v-if="resolvedIcon"
+        :is="resolvedIcon"
         class="input__icon input__icon--leading"
         aria-hidden="true"
         @click="handleIconClick"
@@ -173,6 +183,7 @@ const handleIconTrailingClick = (event: MouseEvent) => {
         :readonly="props.readonly"
         :required="props.required"
         :autocomplete="props.autocomplete"
+        :inputmode="props.inputmode"
         :aria-invalid="hasError"
         :aria-describedby="describedByIds"
         :aria-label="props.label"
@@ -185,13 +196,20 @@ const handleIconTrailingClick = (event: MouseEvent) => {
         @change="handleChange"
       />
 
-      <div v-if="props.showPasswordToggle" class="input__icon input__icon--trailing input__icon--button" @click="togglePassword" aria-label="Toggle password visibility">
-        <component :is="showPassword ? 'EyeOffIcon' : 'EyeIcon'" class="icon" aria-hidden="true" />
-      </div>
+      <button
+        v-if="props.showPasswordToggle"
+        type="button"
+        class="input__icon input__icon--trailing input__icon--button"
+        @click="togglePassword"
+        :aria-label="showPassword ? 'Hide password' : 'Show password'"
+        :aria-pressed="showPassword"
+      >
+        <component :is="passwordToggleIcon" class="icon" aria-hidden="true" />
+      </button>
 
       <component
-        v-else-if="props.iconTrailing"
-        :is="props.iconTrailing"
+        v-else-if="resolvedIconTrailing"
+        :is="resolvedIconTrailing"
         class="input__icon input__icon--trailing"
         aria-hidden="true"
         @click="handleIconTrailingClick"
@@ -278,6 +296,10 @@ const handleIconTrailingClick = (event: MouseEvent) => {
   opacity: 0.6;
 }
 
+.input__container--readonly {
+  background: var(--cx-soft);
+}
+
 .input__icon {
   display: flex;
   align-items: center;
@@ -309,6 +331,7 @@ const handleIconTrailingClick = (event: MouseEvent) => {
   border: none;
   cursor: pointer;
   padding: 0;
+  pointer-events: auto;
   color: var(--muted);
   transition: color var(--duration-fast) var(--ease-out);
 }

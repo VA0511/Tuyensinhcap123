@@ -26,6 +26,7 @@ services:
     container_name: admissions_backend
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/admissions_main?sslmode=disable
+      PROVINCE_DATABASE_URL: ${PROVINCE_DATABASE_URL:-}
       PORT: 8080
       JWT_SECRET: your-super-secret-jwt-key-change-in-production
     ports:

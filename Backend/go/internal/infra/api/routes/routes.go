@@ -44,6 +44,20 @@ func RegisterAccountRoutes(
 	accounts.POST("/change-password", accountHandler.ChangePassword)
 }
 
+func RegisterStudentRoutes(api *echo.Group, studentHandler *handlers.StudentHandler) {
+	students := api.Group("/students")
+	students.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+	students.Use(middleware.RequireRole("student"))
+
+	students.GET("/profile", studentHandler.GetProfile)
+	students.GET("/admission-options", studentHandler.GetAdmissionOptions)
+	students.GET("/applications", studentHandler.ListApplications)
+	students.POST("/applications", studentHandler.CreateApplication)
+	students.GET("/applications/:id", studentHandler.GetApplication)
+	students.GET("/results", studentHandler.ListResults)
+	students.GET("/results/:applicationNo", studentHandler.GetResult)
+}
+
 func getJWTSecret() string {
 	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {

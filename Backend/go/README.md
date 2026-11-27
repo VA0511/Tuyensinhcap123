@@ -22,7 +22,8 @@ backend/go/
 │   │   ├── entity/           # Domain entities
 │   │   └── usecase/          # Business logic
 │   │       ├── auth_usecase/ # Authentication use cases
-│   │       └── account_usecase/ # Account management use cases
+│   │       ├── account_usecase/ # Account management use cases
+│   │       └── student_usecase/ # Student admission workflows
 │   ├── infra/
 │   │   ├── api/
 │   │   │   ├── dto/          # Data transfer objects
@@ -32,7 +33,8 @@ backend/go/
 │   │   └── postgresql/       # Database connection
 │   └── repository/           # Data access layer
 ├── tools/
-│   └── seeder/               # Database seeding tools
+│   ├── seeder/               # Database migrations and seeding
+│   └── <command>/            # Standalone diagnostics and maintenance utilities
 ├── uploads/                  # File uploads
 ├── docs/                     # API documentation
 ├── Dockerfile                # Docker build file
@@ -96,6 +98,20 @@ The API will be available at `http://localhost:8080`
 | PUT | `/api/v1/accounts/profile` | Update user profile |
 | POST | `/api/v1/accounts/change-password` | Change password |
 
+### Student (student role required)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/students/profile` | Get the authenticated student's profile |
+| GET | `/api/v1/students/admission-options` | List open exams; pass `?exam_id=<uuid>` to load schools/programs with quotas |
+| GET | `/api/v1/students/applications` | List the authenticated student's applications |
+| POST | `/api/v1/students/applications` | Submit an application for an open exam |
+| GET | `/api/v1/students/applications/:id` | Read one of the authenticated student's applications |
+| GET | `/api/v1/students/results` | List the authenticated student's published results |
+| GET | `/api/v1/students/results/:applicationNo` | Look up one of the authenticated student's published results |
+
+Student routes derive the student record from the authenticated account ID; request bodies and URL parameters cannot select another student. Student data uses `PROVINCE_DATABASE_URL` when configured, and otherwise uses `DATABASE_URL`. Because the current runtime does not resolve `core.province_year_routes`/`secret_ref` dynamically, each backend instance must point to the province database it serves. The student API currently does not expose application document uploads/downloads. Province and education level are not fields on student applications in the current schema; the UI instead uses persisted school, district, class, program, academic-year, exam, review, and published-result data.
+
 ### Health Check
 
 | Method | Endpoint | Description |
@@ -154,6 +170,36 @@ The database schema is managed in the `../../database/postgresql/` directory:
 - `seed-central.sql` - Central database seed data
 - `seed-province-hanoi.sql` - Hanoi provincial database seed data
 
+## Standalone Tools
+
+Run these commands from `Backend/go` so their relative SQL-file paths resolve
+correctly. `tools/seeder` loads `.env` from the current directory. Its `migrate`
+command requires both database URLs and applies `01_create_core_schema.sql` to
+`DATABASE_URL` and `02_create_province_schema.sql` to `PROVINCE_DATABASE_URL`.
+Database helper commands load `.env` and use `DATABASE_URL` for central
+operations; province migration/seed helpers use `PROVINCE_DATABASE_URL`.
+
+| Command | Purpose |
+|---------|---------|
+| `go run ./tools/check-accounts` | List usernames/statuses for accounts matching `test_%` |
+| `go run ./tools/debug-seed` | Report statement count/lengths for the central seed without printing SQL |
+| `go run ./tools/gen-hash` | Print a bcrypt hash for the `PASSWORD` environment variable |
+| `go run ./tools/test-hash <bcrypt-hash>` | Verify `PASSWORD` against a supplied bcrypt hash |
+| `go run ./tools/run-central-seed` | Execute `seed-central.sql` against `DATABASE_URL` |
+| `go run ./tools/run-province-migration` | Execute the province schema migration against `PROVINCE_DATABASE_URL` |
+| `go run ./tools/run-province-seed` | Execute the Hanoi province seed against `DATABASE_URL` |
+| `go run ./tools/reset-test-accounts -confirm` | Delete the seeded test accounts, then re-run the central seed |
+| `go run ./tools/seeder migrate` | Apply central and province migrations to their configured databases |
+
+`reset-test-accounts` is destructive and should only be used with a disposable
+development database. The `-confirm` flag is required. Hash utilities do not
+contain a built-in password; supply sensitive values through the environment
+and avoid sharing their output.
+
+The legacy `tools/seeder seed` and `reset` commands only support a shared
+single-database setup; they refuse to run when separate central and province
+URLs are configured. Do not use those commands for split database deployments.
+
 ## Roles & Permissions
 
 The system supports the following roles:
@@ -173,7 +219,8 @@ The system supports the following roles:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| DATABASE_URL | PostgreSQL connection string | `postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable` |
+| DATABASE_URL | PostgreSQL connection string for the central database | Configured in `.env` or process environment |
+| PROVINCE_DATABASE_URL | Province database connection string for student data and province migrations; optional for the API, required by `seeder migrate` | unset |
 | PORT | Server port | `8080` |
 | JWT_SECRET | JWT signing secret | Required |
 | JWT_EXPIRY | JWT token expiry | `24h` |
