@@ -23,40 +23,40 @@
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"></path><path d="M5 21V5l7-3 7 3v16"></path><path d="M9 9h1"></path><path d="M14 9h1"></path><path d="M9 13h1"></path><path d="M14 13h1"></path><path d="M10 21v-4h4v4"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">12</p>
+            <p class="stat-value">{{ departmentStats.schools }}</p>
             <p class="stat-label">Trường quản lý</p>
           </div>
-          <span class="stat-trend positive">1 trường mới</span>
+          <span class="stat-trend neutral">{{ departmentStats.name || 'Đơn vị được phân công' }}</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #10b981, #059669);">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">2,840</p>
+            <p class="stat-value">{{ departmentStats.applications.toLocaleString() }}</p>
             <p class="stat-label">Hồ sơ trong quản lý</p>
           </div>
-          <span class="stat-trend positive">+156 tuần này</span>
+          <span class="stat-trend neutral">{{ departmentStats.pending }} hồ sơ đang xử lý</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #f59e0b, #f97316);">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">3,200 / 3,500</p>
+            <p class="stat-value">{{ departmentStats.used_quota.toLocaleString() }} / {{ departmentStats.total_quota.toLocaleString() }}</p>
             <p class="stat-label">Chỉ tiêu đã phân bổ</p>
           </div>
-          <span class="stat-trend neutral">Còn 300 suất</span>
+          <span class="stat-trend neutral">Chỉ tiêu đã sử dụng / được giao</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #ef4444, #dc2626);">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">47</p>
+            <p class="stat-value">{{ departmentStats.inspections }}</p>
             <p class="stat-label">Hồ sơ cần kiểm tra</p>
           </div>
-          <span class="stat-trend negative">Ưu tiên xử lý</span>
+          <span class="stat-trend neutral">Biên bản kiểm tra trong phạm vi chỉ tiêu</span>
         </div>
       </section>
 
@@ -82,7 +82,7 @@
             <h3>Hồ sơ cần kiểm tra theo ngày</h3>
           </div>
           <div class="chart-placeholder mini-area">
-            <canvas ref="inspectionChart" width="400" height="200"></canvas>
+            <p class="chart-empty">Chưa có dữ liệu lịch sử để vẽ biểu đồ.</p>
           </div>
         </div>
       </section>
@@ -97,18 +97,16 @@
             <thead>
               <tr>
                 <th>Mã hồ sơ</th>
-                <th>Học sinh</th>
                 <th>Trường</th>
-                <th>Vấn đề</th>
+                <th>Loại kiểm tra</th>
                 <th>Ngày nộp</th>
-                <th>Mức độ</th>
+                <th>Trạng thái</th>
                 <th>Thao tác</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in urgentInspections" :key="item.id">
                 <td><code>{{ item.id }}</code></td>
-                <td>{{ item.student }}</td>
                 <td>{{ item.school }}</td>
                 <td>{{ item.issue }}</td>
                 <td>{{ item.date }}</td>
@@ -139,23 +137,23 @@
                   <option value="full">Đã đầy</option>
                   <option value="submitted">Chờ duyệt</option>
                 </select>
-                <button type="button" class="department-primary" @click="openQuotaForm">Phân bổ chỉ tiêu</button>
+                <button type="button" class="department-primary" @click="openQuotaForm">Xuất chỉ tiêu</button>
               </div>
             </div>
             <div class="department-stats">
-              <div><span>Tổng chỉ tiêu</span><strong>3.500</strong></div>
-              <div><span>Đã phân bổ</span><strong>3.200</strong></div>
-              <div><span>Còn lại</span><strong>300</strong></div>
-              <div><span>Trường đã nhận</span><strong>10/12</strong></div>
+              <div><span>Tổng chỉ tiêu được giao</span><strong>{{ quotaTotals.assigned.toLocaleString() }}</strong></div>
+              <div><span>Đã sử dụng</span><strong>{{ quotaTotals.used.toLocaleString() }}</strong></div>
+              <div><span>Còn lại</span><strong>{{ quotaTotals.remaining.toLocaleString() }}</strong></div>
+              <div><span>Chương trình</span><strong>{{ quotas.length }}</strong></div>
             </div>
             <div class="department-table-wrap">
               <table class="department-table">
-                <thead><tr><th>Mã trường</th><th>Tên trường</th><th>Chỉ tiêu cấp sở</th><th>Đã phân bổ</th><th>Còn lại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <thead><tr><th>Kỳ thi</th><th>Chương trình</th><th>Mã</th><th>Chỉ tiêu được giao</th><th>Đã sử dụng</th><th>Còn lại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
                 <tbody>
                   <tr v-for="quota in filteredQuotas" :key="quota.id">
-                    <td><code>{{ quota.code }}</code></td><td>{{ quota.school }}</td><td>{{ quota.assigned }}</td><td>{{ quota.allocated }}</td><td>{{ quota.remaining }}</td>
+                    <td>{{ quota.exam }}</td><td>{{ quota.programName }}</td><td><code>{{ quota.code }}</code></td><td>{{ quota.assigned }}</td><td>{{ quota.used }}</td><td>{{ quota.remaining }}</td>
                     <td><span :class="['department-badge', quota.status]">{{ quota.statusLabel }}</span></td>
-                    <td><div class="department-actions"><button type="button" @click="editQuota(quota)">Sửa</button><button type="button" @click="submitQuota(quota)" :disabled="quota.status === 'submitted'">Gửi duyệt</button></div></td>
+                    <td><div class="department-actions"><button type="button" @click="editQuota(quota)">Xem</button><button type="button" @click="submitQuota(quota)">Yêu cầu điều chỉnh</button></div></td>
                   </tr>
                 </tbody>
               </table>
@@ -171,26 +169,27 @@
               <div class="department-filter">
                 <select v-model="inspectionPriority" aria-label="Lọc mức độ">
                   <option value="">Tất cả mức độ</option>
-                  <option value="Cao">Cao</option>
-                  <option value="Trung bình">Trung bình</option>
-                  <option value="Thấp">Thấp</option>
+                  <option value="planned">Đã lên kế hoạch</option>
+                  <option value="in_progress">Đang thực hiện</option>
+                  <option value="completed">Hoàn thành</option>
+                  <option value="cancelled">Đã hủy</option>
                 </select>
-                <button type="button" class="department-primary" @click="approveAllInspections">Duyệt hồ sơ hợp lệ</button>
+                <button type="button" class="department-primary" @click="approveAllInspections">Xuất danh sách</button>
               </div>
             </div>
             <div class="department-stats">
               <div><span>Chờ kiểm tra</span><strong>{{ inspections.length }}</strong></div>
-              <div><span>Mức độ cao</span><strong>{{ inspections.filter(i => i.priority === 'Cao').length }}</strong></div>
+              <div><span>Đang thực hiện</span><strong>{{ inspections.filter(i => i.statusCode === 'in_progress').length }}</strong></div>
               <div><span>Đã duyệt</span><strong>{{ approvedInspectionCount }}</strong></div>
             </div>
             <div class="department-table-wrap">
               <table class="department-table">
-                <thead><tr><th>Mã hồ sơ</th><th>Học sinh</th><th>Trường</th><th>Vấn đề</th><th>Mức độ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                <thead><tr><th>Mã kiểm tra</th><th>Trường</th><th>Loại kiểm tra</th><th>Thời gian</th><th>Trạng thái</th><th>Kết luận</th><th>Thao tác</th></tr></thead>
                 <tbody>
                   <tr v-for="item in filteredInspections" :key="item.id">
-                    <td><code>{{ item.id }}</code></td><td>{{ item.student }}</td><td>{{ item.school }}</td><td>{{ item.issue }}</td>
-                    <td><span :class="['department-badge', item.priorityClass]">{{ item.priority }}</span></td><td>{{ item.status }}</td>
-                    <td><div class="department-actions"><button type="button" @click="inspectItem(item)">Kiểm tra</button><button type="button" :disabled="item.status !== 'Chờ kiểm tra'" @click="approveInspection(item)">Duyệt</button></div></td>
+                    <td><code>{{ item.id }}</code></td><td>{{ item.school }}</td><td>{{ item.issue }}</td><td>{{ item.date }}</td>
+                    <td><span :class="['department-badge', item.priorityClass]">{{ item.status }}</span></td><td>{{ item.findings || '—' }}</td>
+                    <td><div class="department-actions"><button type="button" @click="inspectItem(item)">Xem</button></div></td>
                   </tr>
                 </tbody>
               </table>
@@ -209,7 +208,7 @@
                   <option value="Tháng 5/2026">Tháng 5/2026</option>
                   <option value="Năm 2026">Năm 2026</option>
                 </select>
-                <button type="button" class="department-primary" @click="createReport">Tạo báo cáo</button>
+                <button type="button" class="department-primary" @click="createReport">Xuất danh sách</button>
               </div>
             </div>
             <div class="department-stats">
@@ -250,7 +249,7 @@
 
           <div v-else class="department-table-card">
             <div class="department-toolbar"><div class="department-search"><MagnifyingGlassIcon class="icon" aria-hidden="true" /><input v-model="schoolSearch" type="search" placeholder="Tìm trường quản lý" aria-label="Tìm trường" /></div></div>
-            <div class="department-table-wrap"><table class="department-table"><thead><tr><th>Mã trường</th><th>Tên trường</th><th>Cấp học</th><th>Hồ sơ</th><th>Chỉ tiêu</th><th>Trạng thái</th></tr></thead><tbody><tr v-for="school in filteredManagedSchools" :key="school.code"><td><code>{{ school.code }}</code></td><td>{{ school.name }}</td><td>{{ school.level }}</td><td>{{ school.applications }}</td><td>{{ school.quota }}</td><td><span class="department-badge open">Hoạt động</span></td></tr></tbody></table></div>
+            <div class="department-table-wrap"><table class="department-table"><thead><tr><th>Mã trường</th><th>Tên trường</th><th>Cấp học</th><th>Hồ sơ</th><th>Chỉ tiêu</th><th>Trạng thái</th></tr></thead><tbody><tr v-for="school in filteredManagedSchools" :key="school.code"><td><code>{{ school.code }}</code></td><td>{{ school.name }}</td><td>{{ school.level }}</td>            <td>{{ school.applications }}</td><td>{{ school.quota }}</td><td><span class="department-badge" :class="school.statusClass">{{ school.status }}</span></td></tr></tbody></table></div>
           </div>
         </section>
       </template>
@@ -262,242 +261,171 @@ import { computed, ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { MagnifyingGlassIcon } from '@/components/ui/icons'
+import { departmentAdminApi, type AdminInspection, type AdminSchool, type DepartmentAdminQuota, type DepartmentAdminStats, type AdminReport } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 const route = useRoute()
+const toast = useToast()
 
 const pageTitle = computed(() => String(route.meta.title ?? 'Tổng quan'))
 const pageDescription = computed(() => String(route.meta.description ?? 'Quản lý tuyển sinh cấp phòng.'))
 
-const schoolProgress = ref([
-  { id: 1, name: 'THPT Chuyên A', complete: 92, color: '#10b981' },
-  { id: 2, name: 'THPT B', complete: 78, color: '#3b82f6' },
-  { id: 3, name: 'THCS C', complete: 65, color: '#f59e0b' },
-  { id: 4, name: 'THPT D', complete: 88, color: '#10b981' },
-  { id: 5, name: 'THCS E', complete: 45, color: '#f97316' },
-  { id: 6, name: 'THPT F', complete: 71, color: '#3b82f6' },
-  { id: 7, name: 'THCS G', complete: 83, color: '#10b981' },
-  { id: 8, name: 'THPT H', complete: 56, color: '#f59e0b' },
-])
-
-const urgentInspections = ref([
-  { id: 'HS-2026-045', student: 'Nguyễn Văn X', school: 'THPT Chuyên A', issue: 'CCCD không khớp', date: '24/05/2026', priority: 'Cao', priorityClass: 'high' },
-  { id: 'HS-2026-052', student: 'Trần Thị Y', school: 'THPT B', issue: 'Học bạ thiếu trang', date: '24/05/2026', priority: 'Cao', priorityClass: 'high' },
-  { id: 'HS-2026-067', student: 'Lê Văn Z', school: 'THCS C', issue: 'Địa chỉ không hợp lệ', date: '23/05/2026', priority: 'Trung bình', priorityClass: 'medium' },
-  { id: 'HS-2026-071', student: 'Phạm Thị T', school: 'THPT D', issue: 'Ảnh hồ sơ mờ', date: '23/05/2026', priority: 'Thấp', priorityClass: 'low' },
-  { id: 'HS-2026-089', student: 'Hoàng Văn U', school: 'THCS E', issue: 'Thiếu chữ ký phụ huynh', date: '22/05/2026', priority: 'Trung bình', priorityClass: 'medium' },
-])
+const departmentStats = ref<DepartmentAdminStats>({ name: '', schools: 0, applications: 0, pending: 0, total_quota: 0, used_quota: 0, inspections: 0 })
+const schoolProgress = ref<Array<{ id: string; name: string; complete: number; color: string }>>([])
+const urgentInspections = ref<Array<{ id: string; school: string; issue: string; date: string; priority: string; priorityClass: string }>>([])
 
 const quotaSearch = ref('')
 const quotaStatus = ref('')
-const quotas = ref([
-  { id: 1, code: 'THPT-001', school: 'THPT Chuyên A', assigned: 500, allocated: 480, remaining: 20, status: 'open', statusLabel: 'Đang mở' },
-  { id: 2, code: 'THPT-002', school: 'THPT B', assigned: 420, allocated: 420, remaining: 0, status: 'full', statusLabel: 'Đã đầy' },
-  { id: 3, code: 'THCS-003', school: 'THCS C', assigned: 360, allocated: 300, remaining: 60, status: 'submitted', statusLabel: 'Chờ duyệt' },
-  { id: 4, code: 'THPT-004', school: 'THPT D', assigned: 390, allocated: 370, remaining: 20, status: 'open', statusLabel: 'Đang mở' }
-])
+interface QuotaRow {
+  id: string
+  exam: string
+  programName: string
+  code: string
+  assigned: number
+  used: number
+  remaining: number
+  status: 'open' | 'full'
+  statusLabel: string
+}
+const quotas = ref<QuotaRow[]>([])
+const quotaTotals = computed(() => ({
+  assigned: quotas.value.reduce((sum, quota) => sum + quota.assigned, 0),
+  used: quotas.value.reduce((sum, quota) => sum + quota.used, 0),
+  remaining: quotas.value.reduce((sum, quota) => sum + quota.remaining, 0),
+}))
 
 const filteredQuotas = computed(() => quotas.value.filter(quota =>
   (!quotaStatus.value || quota.status === quotaStatus.value) &&
-  (!quotaSearch.value || `${quota.code} ${quota.school}`.toLowerCase().includes(quotaSearch.value.toLowerCase()))
+  (!quotaSearch.value || `${quota.code} ${quota.exam} ${quota.programName}`.toLowerCase().includes(quotaSearch.value.toLowerCase()))
 ))
 
 const inspectionSearch = ref('')
 const inspectionPriority = ref('')
-const inspections = ref([
-  { id: 'HS-2026-045', student: 'Nguyễn Văn X', school: 'THPT Chuyên A', issue: 'CCCD không khớp', priority: 'Cao', priorityClass: 'high', status: 'Chờ kiểm tra' },
-  { id: 'HS-2026-052', student: 'Trần Thị Y', school: 'THPT B', issue: 'Học bạ thiếu trang', priority: 'Cao', priorityClass: 'high', status: 'Chờ kiểm tra' },
-  { id: 'HS-2026-067', student: 'Lê Văn Z', school: 'THCS C', issue: 'Địa chỉ không hợp lệ', priority: 'Trung bình', priorityClass: 'medium', status: 'Chờ kiểm tra' },
-  { id: 'HS-2026-071', student: 'Phạm Thị T', school: 'THPT D', issue: 'Ảnh hồ sơ mờ', priority: 'Thấp', priorityClass: 'low', status: 'Đã duyệt' }
-])
+interface InspectionRow {
+  id: string
+  school: string
+  issue: string
+  date: string
+  priority: string
+  priorityClass: string
+  status: string
+  statusCode: string
+  findings?: string | null
+}
+const inspections = ref<InspectionRow[]>([])
+const inspectionStatusLabels: Record<string, string> = {
+  planned: 'Đã lên kế hoạch', in_progress: 'Đang thực hiện',
+  completed: 'Hoàn thành', cancelled: 'Đã hủy',
+}
 const filteredInspections = computed(() => inspections.value.filter(item =>
-  (!inspectionPriority.value || item.priority === inspectionPriority.value) &&
-  (!inspectionSearch.value || `${item.id} ${item.student} ${item.school}`.toLowerCase().includes(inspectionSearch.value.toLowerCase()))
+  (!inspectionPriority.value || item.statusCode === inspectionPriority.value) &&
+  (!inspectionSearch.value || `${item.id} ${item.school} ${item.issue} ${item.findings ?? ''}`.toLowerCase().includes(inspectionSearch.value.toLowerCase()))
 ))
-const approvedInspectionCount = computed(() => inspections.value.filter(item => item.status === 'Đã duyệt').length)
+const approvedInspectionCount = computed(() => inspections.value.filter(item => item.statusCode === 'completed').length)
 
 const reportSearch = ref('')
 const reportPeriod = ref('')
-const reports = ref([
-  { id: 'BC-001', title: 'Báo cáo hồ sơ đăng ký', period: 'Tháng 5/2026', created: '25/05/2026', status: 'Đã xuất', statusClass: 'open' },
-  { id: 'BC-002', title: 'Báo cáo phân bổ chỉ tiêu', period: 'Năm 2026', created: '24/05/2026', status: 'Đang xử lý', statusClass: 'submitted' },
-  { id: 'BC-003', title: 'Báo cáo trường chưa đạt tiến độ', period: 'Tháng 5/2026', created: '23/05/2026', status: 'Đã xuất', statusClass: 'open' }
-])
+const reports = ref<Array<{ id: string; title: string; period: string; created: string; status: string; statusClass: string }>>([])
 const filteredReports = computed(() => reports.value.filter(report =>
   (!reportPeriod.value || report.period === reportPeriod.value) &&
   (!reportSearch.value || `${report.id} ${report.title}`.toLowerCase().includes(reportSearch.value.toLowerCase()))
 ))
 
 const schoolSearch = ref('')
-const managedSchools = ref([
-  { code: 'THPT-001', name: 'THPT Chuyên A', level: 'THPT', applications: 780, quota: 500 },
-  { code: 'THPT-002', name: 'THPT B', level: 'THPT', applications: 420, quota: 420 },
-  { code: 'THCS-003', name: 'THCS C', level: 'THCS', applications: 340, quota: 360 },
-  { code: 'THPT-004', name: 'THPT D', level: 'THPT', applications: 390, quota: 390 }
-])
+const managedSchools = ref<Array<{ code: string; name: string; level: string; applications: number; quota: number; status: string; statusClass: string }>>([])
 const filteredManagedSchools = computed(() => managedSchools.value.filter(school =>
   !schoolSearch.value || `${school.code} ${school.name}`.toLowerCase().includes(schoolSearch.value.toLowerCase())
 ))
 
-const departmentSettings = ref({
-  name: 'Phòng GD&ĐT Quận 1',
-  code: 'PGD-001',
-  email: 'tuyensinh@example.com',
-  deadline: '2026-07-10',
-  autoNotify: true,
-  requireReview: true,
-  allowSupplement: true
-})
-const defaultDepartmentSettings = {
-  name: 'Phòng GD&ĐT Quận 1',
-  code: 'PGD-001',
-  email: 'tuyensinh@example.com',
-  deadline: '2026-07-10',
-  autoNotify: true,
-  requireReview: true,
-  allowSupplement: true
-}
+const departmentSettings = ref({ name: '', code: '', email: '', deadline: '', autoNotify: false, requireReview: false, allowSupplement: false })
+const defaultDepartmentSettings = { ...departmentSettings.value }
 
-const inspectionChart = ref<HTMLCanvasElement | null>(null)
+const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'
+const statusClass = (status: string) => status === 'completed' ? 'low' : status === 'in_progress' ? 'high' : 'medium'
+const reportLabel = (status: string) => status === 'completed' ? 'Đã xuất' : status === 'failed' ? 'Thất bại' : 'Đang xử lý'
+const reportClass = (status: string) => status === 'completed' ? 'open' : status === 'failed' ? 'full' : 'submitted'
 
-onMounted(() => {
-  if (inspectionChart.value) {
-    const ctx = inspectionChart.value.getContext('2d')
-    if (ctx) {
-      drawMiniAreaChart(ctx)
+onMounted(async () => {
+  const [dashboardResult, schoolsResult, quotasResult, inspectionsResult, reportsResult] = await Promise.allSettled([
+    departmentAdminApi.getDashboard(),
+    departmentAdminApi.listSchools(),
+    departmentAdminApi.listQuotas(),
+    departmentAdminApi.listInspections(),
+    departmentAdminApi.listReports(),
+  ])
+  if (dashboardResult.status === 'fulfilled') departmentStats.value = dashboardResult.value
+  else toast.error('Không thể tải thống kê Phòng', 'Vui lòng thử lại sau.')
+
+  if (schoolsResult.status === 'fulfilled') {
+    const mappedSchools = schoolsResult.value.map((school: AdminSchool) => {
+      const complete = school.allocated_seats > 0
+        ? Math.min(100, Math.round(school.used_seats / school.allocated_seats * 100))
+        : 0
+      return {
+        code: school.code, name: school.name, level: school.type, applications: school.application_count,
+        quota: school.allocated_seats, status: school.is_active ? 'Hoạt động' : 'Ngừng hoạt động',
+        statusClass: school.is_active ? 'open' : 'full', complete,
+        color: complete >= 80 ? '#10b981' : complete >= 50 ? '#3b82f6' : '#f59e0b',
+      }
+    })
+    managedSchools.value = mappedSchools
+    schoolProgress.value = mappedSchools.slice(0, 8).map(({ code, name, complete, color }) => ({ id: code, name, complete, color }))
+  } else toast.error('Không thể tải danh sách trường', 'Vui lòng thử lại sau.')
+
+  if (quotasResult.status === 'fulfilled') quotas.value = quotasResult.value.map((quota: DepartmentAdminQuota) => {
+    const remaining = Math.max(0, quota.allocated_seats - quota.used_seats)
+    const full = remaining === 0
+    return {
+      id: quota.id, exam: quota.exam_name, programName: quota.program_name, code: quota.program_code,
+      assigned: quota.allocated_seats, used: quota.used_seats, remaining,
+      status: full ? 'full' : 'open', statusLabel: full ? 'Đã đủ chỉ tiêu' : 'Còn chỉ tiêu',
     }
-  }
+  })
+  else toast.error('Không thể tải chỉ tiêu', 'Vui lòng thử lại sau.')
+
+  if (inspectionsResult.status === 'fulfilled') {
+    inspections.value = inspectionsResult.value.map((inspection: AdminInspection) => ({
+      id: inspection.id, school: inspection.school_name,
+      issue: inspection.inspection_type, date: formatDate(inspection.scheduled_at),
+      statusCode: inspection.status, status: inspectionStatusLabels[inspection.status] ?? inspection.status,
+      priority: inspectionStatusLabels[inspection.status] ?? inspection.status,
+      priorityClass: statusClass(inspection.status), findings: inspection.findings,
+    }))
+    urgentInspections.value = inspections.value.filter(item => item.statusCode === 'planned' || item.statusCode === 'in_progress').slice(0, 5)
+  } else toast.error('Không thể tải biên bản kiểm tra', 'Vui lòng thử lại sau.')
+
+  if (reportsResult.status === 'fulfilled') reports.value = reportsResult.value.map((report: AdminReport) => ({
+    id: report.id, title: report.report_name, period: report.period || '—',
+    created: formatDate(report.created_at), status: reportLabel(report.status), statusClass: reportClass(report.status),
+  }))
+  else toast.error('Không thể tải báo cáo', 'Vui lòng thử lại sau.')
 })
 
-const drawMiniAreaChart = (ctx: CanvasRenderingContext2D) => {
-  const width = 400
-  const height = 200
-  const padding = 40
-  const data = [5, 12, 8, 15, 22, 18, 10, 25, 30, 28, 20, 15]
-  const maxVal = Math.max(...data)
-
-  ctx.clearRect(0, 0, width, height)
-
-  // Gradient area
-  const gradient = ctx.createLinearGradient(0, 0, 0, height)
-  gradient.addColorStop(0, 'rgba(249, 115, 22, 0.3)')
-  gradient.addColorStop(1, 'rgba(249, 115, 22, 0)')
-
-  ctx.beginPath()
-  ctx.moveTo(padding, height - padding)
-
-  data.forEach((val, i) => {
-    const x = padding + (i / (data.length - 1)) * (width - 2 * padding)
-    const y = height - padding - (val / maxVal) * (height - 2 * padding)
-    if (i === 0) ctx.lineTo(x, y)
-    else ctx.lineTo(x, y)
-  })
-
-  ctx.lineTo(width - padding, height - padding)
-  ctx.closePath()
-  ctx.fillStyle = gradient
-  ctx.fill()
-
-  // Line
-  ctx.beginPath()
-  data.forEach((val, i) => {
-    const x = padding + (i / (data.length - 1)) * (width - 2 * padding)
-    const y = height - padding - (val / maxVal) * (height - 2 * padding)
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  })
-  ctx.strokeStyle = '#f97316'
-  ctx.lineWidth = 2
-  ctx.stroke()
-
-  // Dots
-  data.forEach((val, i) => {
-    const x = padding + (i / (data.length - 1)) * (width - 2 * padding)
-    const y = height - padding - (val / maxVal) * (height - 2 * padding)
-    ctx.beginPath()
-    ctx.arc(x, y, 4, 0, Math.PI * 2)
-    ctx.fillStyle = '#f97316'
-    ctx.fill()
-    ctx.beginPath()
-    ctx.arc(x, y, 2, 0, Math.PI * 2)
-    ctx.fillStyle = '#fff'
-    ctx.fill()
-  })
-}
-
-const inspect = (id: string) => {
-  alert(`Kiểm tra hồ sơ: ${id}`)
-}
-
-const openQuotaForm = () => {
-  alert('Mở biểu mẫu phân bổ chỉ tiêu cho trường')
-}
-
-const editQuota = (quota: (typeof quotas.value)[number]) => {
-  const input = window.prompt(`Chỉnh sửa chỉ tiêu đã phân bổ cho ${quota.school}`, String(quota.allocated))
-  if (input === null) return
-  const value = Number(input)
-  if (!Number.isFinite(value) || value < 0 || value > quota.assigned) {
-    alert('Chỉ tiêu không hợp lệ')
-    return
-  }
-  quota.allocated = value
-  quota.remaining = quota.assigned - value
-  quota.status = quota.remaining === 0 ? 'full' : 'open'
-  quota.statusLabel = quota.remaining === 0 ? 'Đã đầy' : 'Đang mở'
-}
-
-const submitQuota = (quota: (typeof quotas.value)[number]) => {
-  quota.status = 'submitted'
-  quota.statusLabel = 'Chờ duyệt'
-}
-
-const inspectItem = (item: (typeof inspections.value)[number]) => {
-  alert(`Kiểm tra hồ sơ ${item.id}: ${item.issue}`)
-}
-
-const approveInspection = (item: (typeof inspections.value)[number]) => {
-  item.status = 'Đã duyệt'
-}
-
-const approveAllInspections = () => {
-  inspections.value
-    .filter(item => item.status === 'Chờ kiểm tra')
-    .forEach(item => { item.status = 'Đã duyệt' })
-}
-
-const createReport = () => {
-  const nextId = reports.value.length + 1
-  reports.value.unshift({
-    id: `BC-${String(nextId).padStart(3, '0')}`,
-    title: 'Báo cáo tuyển sinh mới',
-    period: reportPeriod.value || 'Năm 2026',
-    created: '25/05/2026',
-    status: 'Đang xử lý',
-    statusClass: 'submitted'
-  })
-}
-
-const previewReport = (report: (typeof reports.value)[number]) => {
-  alert(`Xem báo cáo ${report.id}: ${report.title}`)
-}
-
-const exportReport = (report: (typeof reports.value)[number]) => {
-  const csv = `Mã báo cáo,Tên báo cáo,Kỳ,Ngày tạo,Trạng thái\n"${report.id}","${report.title}","${report.period}","${report.created}","${report.status}"`
+const downloadCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
+  const csv = [headers, ...rows].map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
   const link = document.createElement('a')
   link.href = url
-  link.download = `${report.id}.csv`
+  link.download = filename
   link.click()
   URL.revokeObjectURL(url)
 }
-
-const saveSettings = () => {
-  alert('Đã lưu cài đặt Phòng GD&ĐT')
-}
-
-const resetSettings = () => {
-  departmentSettings.value = { ...defaultDepartmentSettings }
-}
+const inspect = (id: string) => toast.info('Biên bản kiểm tra', id)
+const inspectItem = (item: InspectionRow) => toast.info(item.school, `${item.issue} · ${item.status}${item.findings ? ` · ${item.findings}` : ''}`)
+const openQuotaForm = () => downloadCsv('chi-tieu-phong.csv', ['Kỳ thi', 'Chương trình', 'Mã', 'Được giao', 'Đã sử dụng', 'Còn lại'],
+  quotas.value.map(quota => [quota.exam, quota.programName, quota.code, quota.assigned, quota.used, quota.remaining]))
+const editQuota = (quota: QuotaRow) => toast.info('Chưa hỗ trợ chỉnh sửa chỉ tiêu', `${quota.exam} · ${quota.programName}`)
+const submitQuota = (quota: QuotaRow) => toast.info('Chưa hỗ trợ gửi duyệt chỉ tiêu', `${quota.exam} · ${quota.programName}`)
+const approveAllInspections = () => downloadCsv('bien-ban-kiem-tra.csv', ['Mã', 'Trường', 'Loại', 'Thời gian', 'Trạng thái', 'Kết luận'],
+  inspections.value.map(item => [item.id, item.school, item.issue, item.date, item.status, item.findings ?? '']))
+const createReport = () => downloadCsv('bao-cao-phong.csv', ['Mã', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'],
+  reports.value.map(report => [report.id, report.title, report.period, report.created, report.status]))
+const previewReport = (report: (typeof reports.value)[number]) => toast.info(report.title, `${report.period} · ${report.status}`)
+const exportReport = (report: (typeof reports.value)[number]) => downloadCsv(`${report.id}.csv`,
+  ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'],
+  [[report.id, report.title, report.period, report.created, report.status]])
+const saveSettings = () => toast.info('Chưa hỗ trợ lưu cài đặt Phòng', 'Chưa có cấu hình đơn vị trong API hiện tại.')
+const resetSettings = () => { departmentSettings.value = { ...defaultDepartmentSettings } }
 </script>
 
 <style scoped>

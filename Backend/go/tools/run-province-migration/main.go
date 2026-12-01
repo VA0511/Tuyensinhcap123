@@ -25,16 +25,19 @@ func main() {
 	}
 	defer pool.Close()
 
-	// Read and execute the province migration
-	content, err := os.ReadFile("tools/seeder/migrations/02_create_province_schema.sql")
-	if err != nil {
-		log.Fatal("Unable to read the province migration")
-	}
-
-	log.Println("Running province migration...")
-	_, err = pool.Exec(ctx, string(content))
-	if err != nil {
-		log.Fatal("Unable to execute the province migration")
+	for _, migration := range []string{
+		"02_create_province_schema.sql",
+		"03_add_school_contact_email.sql",
+	} {
+		path := "tools/seeder/migrations/" + migration
+		content, err := os.ReadFile(path)
+		if err != nil {
+			log.Fatalf("Unable to read province migration %s", migration)
+		}
+		log.Printf("Applying %s...", migration)
+		if _, err := pool.Exec(ctx, string(content)); err != nil {
+			log.Fatalf("Unable to execute province migration %s", migration)
+		}
 	}
 
 	log.Println("Province migration completed successfully")

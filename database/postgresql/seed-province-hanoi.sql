@@ -66,6 +66,15 @@ VALUES (
 ON CONFLICT DO NOTHING;
 
 INSERT INTO admissions.local_account_assignments (
+    account_id, role_code, district_id, is_active
+)
+VALUES (
+    '30000000-0000-4000-8000-000000000007',
+    'district_admin', '10000000-0000-4000-8000-000000000002', TRUE
+)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO admissions.local_account_assignments (
     account_id, role_code, school_id, is_active
 )
 VALUES
@@ -80,12 +89,41 @@ VALUES
 ON CONFLICT DO NOTHING;
 
 -- Test account local assignments (match test accounts in seed-central.sql)
+UPDATE admissions.local_account_assignments
+SET is_active = CASE account_id
+        WHEN '20000000-0000-4000-8000-000000000002' THEN FALSE
+        ELSE TRUE
+    END,
+    department_id = NULL,
+    district_id = NULL,
+    school_id = NULL
+WHERE role_code = 'province_admin'
+  AND account_id IN (
+      '20000000-0000-4000-8000-000000000002',
+      '30000000-0000-4000-8000-000000000002'
+  );
+
+INSERT INTO admissions.local_account_assignments (
+    account_id, role_code, is_active
+)
+SELECT account_id, 'province_admin', is_active
+FROM (VALUES
+    ('20000000-0000-4000-8000-000000000002'::UUID, FALSE),
+    ('30000000-0000-4000-8000-000000000002'::UUID, TRUE)
+) AS seeded_assignments(account_id, is_active)
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM admissions.local_account_assignments existing_assignment
+    WHERE existing_assignment.account_id = seeded_assignments.account_id
+      AND existing_assignment.role_code = 'province_admin'
+);
+
 INSERT INTO admissions.local_account_assignments (
     account_id, role_code, department_id, is_active
 )
 VALUES (
-    '30000000-0000-4000-8000-000000000002',
-    'province_admin', '10000000-0000-4000-8000-000000000001', TRUE
+    '30000000-0000-4000-8000-000000000008',
+    'department_admin', '10000000-0000-4000-8000-000000000001', TRUE
 )
 ON CONFLICT DO NOTHING;
 

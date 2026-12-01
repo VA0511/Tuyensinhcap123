@@ -10,7 +10,7 @@
             Cổng quản trị tuyển sinh
           </h1>
           <p class="district-dashboard__welcome-description">
-            Theo dõi trường học, kỳ thi, hồ sơ và kết quả tuyển sinh trong khu vực.
+            Theo dõi trường học, kỳ thi, hồ sơ và kết quả tuyển sinh tại {{ districtName || 'huyện được phân công' }}.
           </p>
           <div class="district-dashboard__actions">
             <Button variant="primary" size="lg" icon="BuildingOfficeIcon" @click="router.push('/district-admin/schools')">
@@ -107,7 +107,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in filteredRows" :key="row[0]">
+              <tr v-for="row in filteredRows" :key="row[0] ?? ''">
                 <td v-for="(value, index) in row" :key="index">
                   <Badge v-if="index === row.length - 1" :variant="statusVariant(String(value))" size="sm" :dot="true">
                     {{ value }}
@@ -116,8 +116,8 @@
                 </td>
                 <td>
                   <div class="district-page__actions">
-                    <Button variant="ghost" size="sm" aria-label="Xem chi tiết">Xem</Button>
-                    <Button variant="outline" size="sm" aria-label="Chỉnh sửa">Sửa</Button>
+                    <Button variant="ghost" size="sm" aria-label="Xem chi tiết" @click="handleRowAction(row[0] ?? '', 'view')">Xem</Button>
+                    <Button variant="outline" size="sm" aria-label="Chỉnh sửa" @click="handleRowAction(row[0] ?? '', 'edit')">Sửa</Button>
                   </div>
                 </td>
               </tr>
@@ -130,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
@@ -145,20 +145,31 @@ import {
   MagnifyingGlassIcon,
   DocumentPlusIcon
 } from '@/components/ui/icons'
+import {
+  districtAdminApi,
+  type DistrictAccount,
+  type DistrictApplication,
+  type DistrictExam,
+  type DistrictReport,
+  type DistrictSchool,
+} from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 const route = useRoute()
 const router = useRouter()
 const searchQuery = ref('')
+const toast = useToast()
+const districtName = ref('')
 
 const pageTitle = computed(() => String(route.meta.title ?? 'Tổng quan'))
 const pageDescription = computed(() => String(route.meta.description ?? 'Theo dõi tình hình tuyển sinh trong tỉnh.'))
 
-const quickStats = [
-  { label: 'Trường học', value: 24, icon: BuildingOfficeIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
-  { label: 'Hồ sơ mới', value: 128, icon: DocumentListIcon, color: 'var(--color-info-700)', bg: 'var(--color-info-50)' },
-  { label: 'Chỉ tiêu', value: 1_850, icon: ClipboardDocumentListIcon, color: 'var(--color-success-700)', bg: 'var(--color-success-50)' },
-  { label: 'Tài khoản', value: 42, icon: UserCircleIcon, color: 'var(--color-warning-700)', bg: 'var(--color-warning-50)' }
-]
+const quickStats = ref([
+  { label: 'Trường học', value: 0, icon: BuildingOfficeIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
+  { label: 'Hồ sơ mới', value: 0, icon: DocumentListIcon, color: 'var(--color-info-700)', bg: 'var(--color-info-50)' },
+  { label: 'Chỉ tiêu', value: 0, icon: ClipboardDocumentListIcon, color: 'var(--color-success-700)', bg: 'var(--color-success-50)' },
+  { label: 'Tài khoản', value: 0, icon: UserCircleIcon, color: 'var(--color-warning-700)', bg: 'var(--color-warning-50)' }
+])
 
 const functionItems = [
   { label: 'Danh sách trường', description: 'Quản lý trường và thông tin liên hệ.', to: '/district-admin/schools', icon: BuildingOfficeIcon },
@@ -167,11 +178,14 @@ const functionItems = [
   { label: 'Báo cáo thống kê', description: 'Xem tổng hợp dữ liệu tuyển sinh.', to: '/district-admin/reports', icon: ChartBarIcon }
 ]
 
-const activities = [
-  { title: 'Nhận hồ sơ đăng ký mới', detail: '12 hồ sơ đã được chuyển đến Phòng tuyển sinh.', time: '10 phút trước', type: 'brand' },
-  { title: 'Cập nhật chỉ tiêu tuyển sinh', detail: 'Chỉ tiêu lớp 10 đã được điều chỉnh.', time: '1 giờ trước', type: 'success' },
-  { title: 'Bổ sung tài liệu trường', detail: 'Trường THPT Hữu Nghị đã gửi thông tin mới.', time: 'Hôm qua', type: 'info' }
-]
+const activities = ref<Array<{ title: string; detail: string; time: string; type: string }>>([])
+const schools = ref<DistrictSchool[]>([])
+const exams = ref<DistrictExam[]>([])
+const applications = ref<DistrictApplication[]>([])
+const accounts = ref<DistrictAccount[]>([])
+const reports = ref<DistrictReport[]>([])
+const loadedRows = ref<Record<string, string[][]>>({})
+const loadedStats = ref<Record<string, { label: string; value: string }[]>>({})
 
 const pageConfigs: Record<string, {
   searchPlaceholder: string
@@ -182,65 +196,49 @@ const pageConfigs: Record<string, {
 }> = {
   'district-admin-schools': {
     searchPlaceholder: 'Tìm theo tên hoặc mã trường',
-    action: 'Thêm trường',
+    action: 'Xuất danh sách',
     columns: ['Mã trường', 'Tên trường', 'Cấp học', 'Hồ sơ', 'Trạng thái'],
-    stats: [{ label: 'Tổng trường', value: '24' }, { label: 'Đang hoạt động', value: '22' }, { label: 'Chờ cập nhật', value: '2' }],
-    rows: [
-      ['THPT-001', 'THPT Nguyễn Huệ', 'THPT', '185/200', 'Hoạt động'],
-      ['THPT-002', 'THPT Lê Hồng Phong', 'THPT', '172/180', 'Hoạt động'],
-      ['THCS-014', 'THCS Trần Phú', 'THCS', '245/300', 'Hoạt động'],
-      ['THCS-021', 'THCS Nguyễn Du', 'THCS', '198/280', 'Chờ cập nhật']
-    ]
+    stats: [{ label: 'Tổng trường', value: '0' }, { label: 'Đang hoạt động', value: '0' }, { label: 'Ngừng hoạt động', value: '0' }],
+    rows: []
   },
   'district-admin-exams': {
     searchPlaceholder: 'Tìm theo tên kỳ thi',
-    action: 'Tạo kỳ thi',
+    action: 'Xuất danh sách',
     columns: ['Mã kỳ thi', 'Tên kỳ thi', 'Ngày thi', 'Chỉ tiêu', 'Trạng thái'],
-    stats: [{ label: 'Kỳ thi', value: '3' }, { label: 'Chỉ tiêu', value: '1.850' }, { label: 'Đang mở', value: '1' }],
-    rows: [
-      ['KT-2026-01', 'Thi tuyển sinh lớp 10', '01/07/2026', '1.250', 'Đang mở'],
-      ['KT-2026-02', 'Thi vào lớp chuyên', '05/07/2026', '320', 'Đã đóng'],
-      ['KT-2026-03', 'Xét tuyển bổ sung', '15/07/2026', '280', 'Sắp mở']
-    ]
+    stats: [{ label: 'Kỳ thi', value: '0' }, { label: 'Chỉ tiêu', value: '0' }, { label: 'Đang mở', value: '0' }],
+    rows: []
   },
   'district-admin-applications': {
     searchPlaceholder: 'Tìm theo mã hoặc tên học sinh',
     action: 'Xuất danh sách',
     columns: ['Mã hồ sơ', 'Học sinh', 'Trường đăng ký', 'Nguyện vọng', 'Trạng thái'],
-    stats: [{ label: 'Tổng hồ sơ', value: '128' }, { label: 'Chờ duyệt', value: '34' }, { label: 'Đã duyệt', value: '94' }],
-    rows: [
-      ['HS-001', 'Nguyễn Văn An', 'THPT Nguyễn Huệ', '1', 'Chờ duyệt'],
-      ['HS-002', 'Trần Thị Bình', 'THPT Lê Hồng Phong', '2', 'Đã duyệt'],
-      ['HS-003', 'Lê Minh Châu', 'THPT Nguyễn Huệ', '1', 'Cần bổ sung'],
-      ['HS-004', 'Phạm Quốc Dũng', 'THPT Lê Hồng Phong', '3', 'Đã duyệt']
-    ]
+    stats: [{ label: 'Tổng hồ sơ', value: '0' }, { label: 'Chờ duyệt', value: '0' }, { label: 'Đã duyệt', value: '0' }],
+    rows: []
   },
   'district-admin-accounts': {
     searchPlaceholder: 'Tìm theo tên hoặc email',
-    action: 'Thêm tài khoản',
+    action: 'Xuất danh sách',
     columns: ['Mã tài khoản', 'Họ và tên', 'Vai trò', 'Email', 'Trạng thái'],
-    stats: [{ label: 'Tài khoản', value: '42' }, { label: 'Đang hoạt động', value: '39' }, { label: 'Đã khóa', value: '3' }],
-    rows: [
-      ['TK-001', 'Nguyễn Minh Hà', 'Admin huyện', 'ha@example.com', 'Hoạt động'],
-      ['TK-002', 'Trần Quốc Anh', 'Admin phòng', 'anh@example.com', 'Hoạt động'],
-      ['TK-003', 'Lê Thu Trang', 'Admin trường', 'trang@example.com', 'Hoạt động'],
-      ['TK-004', 'Phạm Văn Nam', 'Admin trường', 'nam@example.com', 'Đã khóa']
-    ]
+    stats: [{ label: 'Tài khoản', value: '0' }, { label: 'Đang hoạt động', value: '0' }, { label: 'Đã khóa', value: '0' }],
+    rows: []
   },
   'district-admin-reports': {
     searchPlaceholder: 'Tìm theo tên báo cáo',
-    action: 'Tạo báo cáo',
+    action: 'Xuất báo cáo',
     columns: ['Mã báo cáo', 'Tên báo cáo', 'Kỳ dữ liệu', 'Người tạo', 'Trạng thái'],
-    stats: [{ label: 'Báo cáo', value: '18' }, { label: 'Đã xuất', value: '14' }, { label: 'Đang xử lý', value: '4' }],
-    rows: [
-      ['BC-001', 'Tổng hợp hồ sơ tuyển sinh', 'Tháng 6/2026', 'Admin huyện', 'Đã xuất'],
-      ['BC-002', 'Thống kê tỷ lệ trúng tuyển', 'Tháng 6/2026', 'Admin huyện', 'Đã xuất'],
-      ['BC-003', 'Báo cáo phân bổ chỉ tiêu', 'Năm 2026', 'Phòng GD&ĐT', 'Đang xử lý']
-    ]
+    stats: [{ label: 'Báo cáo', value: '0' }, { label: 'Đã xuất', value: '0' }, { label: 'Đang xử lý', value: '0' }],
+    rows: []
   }
 }
 
-const currentPageConfig = computed(() => pageConfigs[String(route.name)] ?? pageConfigs['district-admin-schools']!)
+const currentPageConfig = computed(() => {
+  const config = pageConfigs[String(route.name)] ?? pageConfigs['district-admin-schools']!
+  return {
+    ...config,
+    rows: loadedRows.value[String(route.name)] ?? [],
+    stats: loadedStats.value[String(route.name)] ?? config.stats,
+  }
+})
 const searchPlaceholder = computed(() => currentPageConfig.value.searchPlaceholder)
 const primaryActionLabel = computed(() => currentPageConfig.value.action)
 const tableColumns = computed(() => currentPageConfig.value.columns)
@@ -251,6 +249,141 @@ const filteredRows = computed(() => {
   return currentPageConfig.value.rows.filter(row => row.some(value => value.toLowerCase().includes(query)))
 })
 
+const getApiError = (error: unknown) => {
+  const response = error as { response?: { data?: { message?: string; error?: string } } }
+  return response.response?.data?.message ?? response.response?.data?.error ?? 'Vui lòng thử lại sau.'
+}
+const formatDate = (value?: string | null) => value
+  ? new Date(value).toLocaleDateString('vi-VN')
+  : '—'
+const schoolTypeLabel = (type: string) => ({
+  upper_secondary: 'THPT',
+  lower_secondary: 'THCS',
+  secondary: 'THCS',
+  primary: 'Tiểu học',
+  combined: 'Liên cấp',
+}[type] ?? type)
+const applicationStatusLabel = (status: string) => ({
+  submitted: 'Chờ duyệt',
+  under_review: 'Đang xử lý',
+  approved: 'Đã duyệt',
+  needs_correction: 'Cần bổ sung',
+  rejected: 'Từ chối',
+}[status] ?? status)
+const examStatusLabel = (status: string) => ({
+  open: 'Đang mở',
+  published: 'Sắp mở',
+  draft: 'Bản nháp',
+  closed: 'Đã đóng',
+  completed: 'Đã hoàn thành',
+  cancelled: 'Đã hủy',
+}[status] ?? status)
+const roleLabel = (role: string) => ({
+  district_admin: 'Admin huyện',
+  school_admin: 'Admin trường',
+  teacher: 'Giáo viên',
+  department_admin: 'Admin phòng',
+  parent: 'Phụ huynh',
+  student: 'Học sinh',
+}[role] ?? role)
+const toStatus = (status: string) => status === 'completed' ? 'Đã xuất'
+  : status === 'failed' ? 'Thất bại' : 'Đang xử lý'
+
+const loadDashboard = async () => {
+  try {
+    const stats = await districtAdminApi.getDashboard()
+    districtName.value = stats.district_name
+    quickStats.value = [
+      { ...quickStats.value[0]!, value: stats.total_schools },
+      { ...quickStats.value[1]!, value: stats.pending_applications },
+      { ...quickStats.value[2]!, value: stats.total_quota },
+      { ...quickStats.value[3]!, value: stats.total_accounts },
+    ]
+  } catch (error) {
+    toast.error('Không thể tải thống kê huyện', getApiError(error))
+  }
+  try {
+    applications.value = await districtAdminApi.listApplications()
+    activities.value = applications.value.slice(0, 3).map(application => ({
+      title: 'Hồ sơ tuyển sinh mới',
+      detail: `${application.application_no} · ${application.student_name} · ${application.school_name}`,
+      time: formatDate(application.submitted_at),
+      type: application.status === 'approved' ? 'success' : 'brand',
+    }))
+  } catch (error) {
+    toast.error('Không thể tải hoạt động gần đây', getApiError(error))
+  }
+}
+
+const loadPageData = async () => {
+  const page = String(route.name)
+  try {
+    if (page === 'district-admin-dashboard') {
+      await loadDashboard()
+    } else if (page === 'district-admin-schools') {
+      schools.value = await districtAdminApi.listSchools()
+      loadedRows.value[page] = schools.value.map(school => [
+        school.code, school.name, schoolTypeLabel(school.type),
+        `${school.application_count}/${school.allocated_seats}`,
+        school.is_active ? 'Hoạt động' : 'Ngừng hoạt động',
+      ])
+      loadedStats.value[page] = [
+        { label: 'Tổng trường', value: String(schools.value.length) },
+        { label: 'Đang hoạt động', value: String(schools.value.filter(school => school.is_active).length) },
+        { label: 'Ngừng hoạt động', value: String(schools.value.filter(school => !school.is_active).length) },
+      ]
+    } else if (page === 'district-admin-exams') {
+      exams.value = await districtAdminApi.listExams()
+      loadedRows.value[page] = exams.value.map(exam => [
+        exam.code, exam.name, formatDate(exam.exam_date), String(exam.allocated_seats), examStatusLabel(exam.status),
+      ])
+      loadedStats.value[page] = [
+        { label: 'Kỳ thi', value: String(exams.value.length) },
+        { label: 'Chỉ tiêu', value: String(exams.value.reduce((sum, exam) => sum + exam.allocated_seats, 0)) },
+        { label: 'Đang mở', value: String(exams.value.filter(exam => exam.status === 'open').length) },
+      ]
+    } else if (page === 'district-admin-applications') {
+      applications.value = await districtAdminApi.listApplications()
+      loadedRows.value[page] = applications.value.map(application => [
+        application.application_no, application.student_name, application.school_name,
+        String(application.wish), applicationStatusLabel(application.status),
+      ])
+      loadedStats.value[page] = [
+        { label: 'Tổng hồ sơ', value: String(applications.value.length) },
+        { label: 'Chờ duyệt', value: String(applications.value.filter(item => ['submitted', 'under_review'].includes(item.status)).length) },
+        { label: 'Đã duyệt', value: String(applications.value.filter(item => item.status === 'approved').length) },
+      ]
+    } else if (page === 'district-admin-accounts') {
+      accounts.value = await districtAdminApi.listAccounts()
+      loadedRows.value[page] = accounts.value.map(account => [
+        account.id, account.display_name, roleLabel(account.role_code),
+        account.email ?? account.username, account.is_active ? 'Hoạt động' : 'Đã khóa',
+      ])
+      loadedStats.value[page] = [
+        { label: 'Tài khoản', value: String(accounts.value.length) },
+        { label: 'Đang hoạt động', value: String(accounts.value.filter(account => account.is_active).length) },
+        { label: 'Đã khóa', value: String(accounts.value.filter(account => !account.is_active).length) },
+      ]
+    } else if (page === 'district-admin-reports') {
+      reports.value = await districtAdminApi.listReports()
+      loadedRows.value[page] = reports.value.map(report => [
+        report.id, report.report_name, report.period || '—',
+        report.requested_by || 'Admin huyện', toStatus(report.status),
+      ])
+      loadedStats.value[page] = [
+        { label: 'Báo cáo', value: String(reports.value.length) },
+        { label: 'Đã xuất', value: String(reports.value.filter(report => report.status === 'completed').length) },
+        { label: 'Đang xử lý', value: String(reports.value.filter(report => !['completed', 'failed'].includes(report.status)).length) },
+      ]
+    }
+  } catch (error) {
+    toast.error('Không thể tải dữ liệu', getApiError(error))
+  }
+}
+
+onMounted(loadPageData)
+watch(() => route.name, loadPageData)
+
 const statusVariant = (status: string): 'success' | 'warning' | 'info' | 'error' | 'brand' => {
   if (status.includes('Hoạt động') || status.includes('Đã duyệt') || status.includes('Đã xuất')) return 'success'
   if (status.includes('bổ sung') || status.includes('cập nhật') || status.includes('mở') || status.includes('đang')) return 'warning'
@@ -258,8 +391,49 @@ const statusVariant = (status: string): 'success' | 'warning' | 'info' | 'error'
   return 'info'
 }
 
+const downloadCsv = (filename: string, rows: string[][]) => {
+  const csv = rows.map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 const handlePrimaryAction = () => {
-  // Kept as a visible UI action for each admin page until role-specific APIs are connected.
+  const page = String(route.name)
+  const filename = {
+    'district-admin-schools': 'danh-sach-truong.csv',
+    'district-admin-exams': 'ky-thi-va-chi-tieu.csv',
+    'district-admin-applications': 'ho-so-tuyen-sinh.csv',
+    'district-admin-accounts': 'tai-khoan-quan-ly.csv',
+    'district-admin-reports': 'bao-cao-tuyen-sinh.csv',
+  }[page]
+  if (filename) downloadCsv(filename, [currentPageConfig.value.columns, ...currentPageConfig.value.rows])
+}
+
+const handleRowAction = (id: string, action: 'view' | 'edit') => {
+  if (action === 'edit') {
+    toast.info('Thao tác chỉnh sửa chưa được hỗ trợ cho vai trò Admin huyện.')
+    return
+  }
+  if (route.name === 'district-admin-schools') {
+    const school = schools.value.find(item => item.code === id)
+    if (school) toast.info(school.name, `${school.district_name} · ${school.address || 'Chưa có địa chỉ'} · ${school.phone || 'Chưa có số điện thoại'}`)
+  } else if (route.name === 'district-admin-applications') {
+    const application = applications.value.find(item => item.application_no === id)
+    if (application) toast.info(application.student_name, `${application.student_code} · ${application.school_name} · ${applicationStatusLabel(application.status)}`)
+  } else if (route.name === 'district-admin-exams') {
+    const exam = exams.value.find(item => item.code === id)
+    if (exam) toast.info(exam.name, `${exam.application_count} hồ sơ · ${exam.used_seats}/${exam.allocated_seats} chỉ tiêu`)
+  } else if (route.name === 'district-admin-accounts') {
+    const account = accounts.value.find(item => item.id === id)
+    if (account) toast.info(account.display_name, `${account.username} · ${account.email ?? 'Chưa có email'} · ${roleLabel(account.role_code)}`)
+  } else {
+    const report = reports.value.find(item => item.id === id)
+    if (report) toast.info(report.report_name, `${report.period || 'Không có kỳ dữ liệu'} · ${toStatus(report.status)}`)
+  }
 }
 </script>
 

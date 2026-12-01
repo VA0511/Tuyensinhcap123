@@ -216,7 +216,11 @@ VALUES
     ('30000000-0000-4000-8000-000000000005', 'test_parent',
      'test-parent@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Parent', 'active'),
     ('30000000-0000-4000-8000-000000000006', 'test_student',
-     'test-student@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Student', 'active')
+     'test-student@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Student', 'active'),
+    ('30000000-0000-4000-8000-000000000007', 'test_district_admin',
+     'test-district-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test District Admin', 'active'),
+    ('30000000-0000-4000-8000-000000000008', 'test_department_admin',
+     'test-department-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Department Admin', 'active')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
@@ -235,7 +239,9 @@ VALUES
     ('30000000-0000-4000-8000-000000000003', 'school_admin', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000004', 'teacher', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000005', 'parent', 'province', 'HN'),
-    ('30000000-0000-4000-8000-000000000006', 'student', 'province', 'HN')
+    ('30000000-0000-4000-8000-000000000006', 'student', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000007', 'district_admin', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000008', 'department_admin', 'province', 'HN')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO core.province_metrics (

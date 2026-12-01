@@ -45,6 +45,89 @@ type StudentRepository interface {
 	CreateApplicationForStudent(ctx context.Context, studentID, accountID, examID uuid.UUID, choices []StudentApplicationChoiceInput) (*entity.StudentApplication, error)
 	ListResultsByStudent(ctx context.Context, studentID uuid.UUID) ([]entity.StudentAdmissionResult, error)
 	GetResultByStudent(ctx context.Context, studentID uuid.UUID, applicationNo string) (*entity.StudentAdmissionResult, error)
+
+	// School Admin methods
+	GetSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
+	GetSchoolDashboardStats(ctx context.Context, schoolID uuid.UUID) (*entity.SchoolDashboardStats, error)
+	ListSchoolApplications(ctx context.Context, schoolID uuid.UUID, filters ApplicationFilters) ([]entity.SchoolApplication, error)
+	GetSchoolApplication(ctx context.Context, schoolID, applicationID uuid.UUID) (*entity.SchoolApplication, error)
+	UpdateApplicationStatus(ctx context.Context, schoolID, applicationID, accountID uuid.UUID, status string, reviewNote *string) (*entity.SchoolApplication, error)
+	BulkUpdateApplicationStatus(ctx context.Context, schoolID, accountID uuid.UUID, applicationIDs []uuid.UUID, status string, reviewNote *string) (int, error)
+	ListSchoolQuotas(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolQuota, error)
+	UpdateSchoolQuota(ctx context.Context, schoolID, examID uuid.UUID, programCode string, allocatedSeats int) error
+	ListSchoolClasses(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClass, error)
+	AssignStudentToClass(ctx context.Context, schoolID, studentID, classID uuid.UUID) error
+	ListSchoolEntranceExams(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolEntranceExam, error)
+	ListSchoolAnnouncements(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolAnnouncement, error)
+	CreateSchoolAnnouncement(ctx context.Context, schoolID, accountID uuid.UUID, input CreateAnnouncementInput) (*entity.SchoolAnnouncement, error)
+	UpdateSchoolAnnouncement(ctx context.Context, schoolID, announcementID uuid.UUID, input UpdateAnnouncementInput) (*entity.SchoolAnnouncement, error)
+	DeleteSchoolAnnouncement(ctx context.Context, schoolID, announcementID uuid.UUID) error
+	ListSchoolReports(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolReport, error)
+	GetSchoolSettings(ctx context.Context, schoolID uuid.UUID) (*entity.SchoolSettings, error)
+	UpdateSchoolSettings(ctx context.Context, schoolID uuid.UUID, input UpdateSchoolSettingsInput) (*entity.SchoolSettings, error)
+
+	// District Admin methods
+	GetDistrictIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
+	GetDistrictDashboardStats(ctx context.Context, districtID uuid.UUID) (*entity.DistrictDashboardStats, error)
+	ListDistrictSchools(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictSchool, error)
+	ListDistrictExams(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictExam, error)
+	ListDistrictApplications(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictApplication, error)
+	ListDistrictAccountAssignments(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictAccountAssignment, error)
+	ListDistrictReports(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictReport, error)
+
+	// Province and department admin methods
+	GetProvinceAdminAssignment(ctx context.Context, accountID uuid.UUID) error
+	GetDepartmentIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
+	GetProvinceAdminStats(ctx context.Context) (*entity.ProvinceAdminStats, error)
+	ListProvinceAdminUnits(ctx context.Context) ([]entity.AdminUnit, error)
+	ListProvinceAdminSchools(ctx context.Context) ([]entity.AdminSchool, error)
+	ListProvinceAdminExams(ctx context.Context) ([]entity.AdminExam, error)
+	ListProvinceAdminApplications(ctx context.Context) ([]entity.AdminApplication, error)
+	ListProvinceAdminQuotas(ctx context.Context) ([]entity.ProvinceAdminQuota, error)
+	ListProvinceAdminAssignments(ctx context.Context) ([]entity.AdminAccountAssignment, error)
+	ListProvinceAdminReports(ctx context.Context) ([]entity.AdminReport, error)
+	GetDepartmentAdminStats(ctx context.Context, departmentID uuid.UUID) (*entity.DepartmentAdminStats, error)
+	ListDepartmentAdminSchools(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminSchool, error)
+	ListDepartmentAdminApplications(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminApplication, error)
+	ListDepartmentAdminQuotas(ctx context.Context, departmentID uuid.UUID) ([]entity.DepartmentAdminQuota, error)
+	ListDepartmentAdminInspections(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminInspection, error)
+	ListDepartmentAdminReports(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminReport, error)
+	ListDepartmentAdminAssignments(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminAccountAssignment, error)
+}
+
+type ApplicationFilters struct {
+	Status      string
+	Wish        string
+	Class       string
+	SearchQuery string
+	Page        int
+	PageSize    int
+}
+
+type CreateAnnouncementInput struct {
+	Title       string
+	Body        string
+	TargetType  string
+	TargetID    *uuid.UUID
+	PublishedAt *string
+	ExpiresAt   *string
+}
+
+type UpdateAnnouncementInput struct {
+	Title       *string
+	Body        *string
+	TargetType  *string
+	TargetID    *uuid.UUID
+	PublishedAt *string
+	ExpiresAt   *string
+}
+
+type UpdateSchoolSettingsInput struct {
+	Name    string
+	Code    string
+	Address string
+	Email   string
+	Phone   string
 }
 
 type studentRepository struct {

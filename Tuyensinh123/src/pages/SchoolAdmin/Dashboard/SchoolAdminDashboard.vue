@@ -5,9 +5,9 @@
         <Card variant="elevated" padding="lg" class="school-dashboard__welcome-card">
           <div class="school-dashboard__welcome-content">
             <Badge variant="brand" size="sm" class="school-dashboard__badge">ADMIN TRƯỜNG</Badge>
-            <h1 id="school-welcome-title" class="school-dashboard__welcome-title">Trường THPT Chuyên</h1>
+            <h1 id="school-welcome-title" class="school-dashboard__welcome-title">{{ schoolSettings.name || 'Thông tin trường' }}</h1>
             <p class="school-dashboard__welcome-description">
-              Mã trường THPT-001 • Quản lý hồ sơ, chỉ tiêu và nhập học trong năm 2026-2027.
+              Mã trường {{ schoolSettings.code || '—' }} • Quản lý hồ sơ, chỉ tiêu và nhập học.
             </p>
             <div class="school-dashboard__actions">
               <Button variant="primary" size="lg" icon="DocumentListIcon" @click="router.push('/school-admin/applications')">
@@ -118,12 +118,12 @@
             <table class="school-page__table">
               <thead><tr><th v-for="column in pageConfig.columns" :key="column">{{ column }}</th><th>Thao tác</th></tr></thead>
               <tbody>
-                <tr v-for="row in paginatedRows" :key="row[0]">
+                <tr v-for="row in paginatedRows" :key="row[0] ?? ''">
                   <td v-for="(value, index) in row" :key="index">
                     <Badge v-if="index === row.length - 1" :variant="statusVariant(String(value))" size="sm" :dot="true">{{ value }}</Badge>
                     <span v-else>{{ value }}</span>
                   </td>
-                  <td><div class="school-page__actions"><Button variant="ghost" size="sm" @click="handleRowAction(row[0])">Xem</Button><Button variant="outline" size="sm" @click="handleRowAction(row[0])">Sửa</Button></div></td>
+                  <td><div class="school-page__actions"><Button variant="ghost" size="sm" @click="handleRowAction(row[0] ?? '', 'view')">Xem</Button><Button variant="outline" size="sm" @click="handleRowAction(row[0] ?? '', 'edit')">Sửa</Button></div></td>
                 </tr>
               </tbody>
             </table>
@@ -140,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
@@ -157,6 +157,15 @@ import {
   ClipboardDocumentListIcon,
   BellIcon
 } from '@/components/ui/icons'
+import {
+  schoolAdminApi,
+  type SchoolAnnouncement,
+  type SchoolApplication,
+  type SchoolClass,
+  type SchoolQuota,
+  type SchoolReport,
+} from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 const route = useRoute()
 const router = useRouter()
@@ -166,26 +175,24 @@ const searchQuery = ref('')
 const statusFilter = ref('')
 const currentPage = ref(1)
 const pageSize = 10
+const toast = useToast()
 
-const quickStats = [
-  { label: 'Hồ sơ đăng ký', value: 342, icon: DocumentListIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
-  { label: 'Chờ duyệt', value: 89, icon: ClockIcon, color: 'var(--color-warning-700)', bg: 'var(--color-warning-50)' },
-  { label: 'Đã duyệt', value: 198, icon: UserCircleIcon, color: 'var(--color-success-700)', bg: 'var(--color-success-50)' },
-  { label: 'Chỉ tiêu còn lại', value: 20, icon: AcademicCapIcon, color: 'var(--color-info-700)', bg: 'var(--color-info-50)' }
-]
-
-const recentApplications = [
-  { id: 'HS-2026-001', student: 'Nguyễn Văn A', wish: 1, date: '25/05/2026', status: 'Chờ duyệt', variant: 'warning' as const },
-  { id: 'HS-2026-002', student: 'Trần Thị B', wish: 1, date: '25/05/2026', status: 'Đã duyệt', variant: 'success' as const },
-  { id: 'HS-2026-003', student: 'Lê Văn C', wish: 2, date: '24/05/2026', status: 'Cần bổ sung', variant: 'info' as const }
-]
-
-const statusData = [
-  { label: 'Chờ duyệt', count: 89, percent: 45, type: 'warning' },
-  { label: 'Đã duyệt', count: 198, percent: 100, type: 'success' },
-  { label: 'Cần bổ sung', count: 34, percent: 17, type: 'info' },
-  { label: 'Từ chối', count: 21, percent: 10, type: 'error' }
-]
+const quickStats = ref([
+  { label: 'Hồ sơ đăng ký', value: 0, icon: DocumentListIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
+  { label: 'Chờ duyệt', value: 0, icon: ClockIcon, color: 'var(--color-warning-700)', bg: 'var(--color-warning-50)' },
+  { label: 'Đã duyệt', value: 0, icon: UserCircleIcon, color: 'var(--color-success-700)', bg: 'var(--color-success-50)' },
+  { label: 'Chỉ tiêu còn lại', value: 0, icon: AcademicCapIcon, color: 'var(--color-info-700)', bg: 'var(--color-info-50)' }
+])
+const recentApplications = ref<Array<{
+  id: string; student: string; wish: number; date: string; status: string;
+  variant: 'warning' | 'success' | 'info' | 'error'
+}>>([])
+const statusData = ref<Array<{ label: string; count: number; percent: number; type: string }>>([])
+const quotaRecords = ref<SchoolQuota[]>([])
+const classRecords = ref<SchoolClass[]>([])
+const announcementRecords = ref<SchoolAnnouncement[]>([])
+const reportRecords = ref<SchoolReport[]>([])
+const applicationRecords = ref<SchoolApplication[]>([])
 
 interface PageConfig {
   searchPlaceholder: string
@@ -201,72 +208,62 @@ const pageConfigs: Record<string, PageConfig> = {
     searchPlaceholder: 'Tìm theo tên khối hoặc lớp',
     action: 'Cập nhật chỉ tiêu',
     columns: ['Mã lớp', 'Lớp dự kiến', 'Chỉ tiêu', 'Đã đăng ký', 'Trạng thái'],
-    stats: [{ label: 'Tổng chỉ tiêu', value: '200' }, { label: 'Đã đăng ký', value: '180' }, { label: 'Còn lại', value: '20' }],
-    statusOptions: ['Còn suất', 'Chưa phân bổ', 'Đã đầy'],
-    rows: [
-      ['L10A1', '10A1', '40', '38', 'Còn 2 suất'],
-      ['L10A2', '10A2', '40', '36', 'Còn 4 suất'],
-      ['L10A3', '10A3', '40', '35', 'Còn 5 suất'],
-      ['L10A4', '10A4', '40', '37', 'Còn 3 suất']
-    ]
+    stats: [{ label: 'Tổng chỉ tiêu', value: '0' }, { label: 'Đã đăng ký', value: '0' }, { label: 'Còn lại', value: '0' }],
+    statusOptions: ['Còn', 'Chưa phân bổ', 'Đã đầy'],
+    rows: []
   },
   'school-admin-classes': {
     searchPlaceholder: 'Tìm học sinh hoặc mã hồ sơ',
     action: 'Tạo danh sách lớp',
-    columns: ['Mã hồ sơ', 'Học sinh', 'Điểm xét tuyển', 'Lớp phân', 'Trạng thái'],
-    stats: [{ label: 'Học sinh trúng tuyển', value: '198' }, { label: 'Đã phân lớp', value: '172' }, { label: 'Chờ phân lớp', value: '26' }],
+    columns: ['Mã lớp', 'Tên lớp', 'Khối', 'Sĩ số', 'Trạng thái'],
+    stats: [{ label: 'Số lớp', value: '0' }, { label: 'Đã phân lớp', value: '0' }, { label: 'Học sinh', value: '0' }],
     statusOptions: ['Đã phân lớp', 'Chờ phân lớp'],
-    rows: [
-      ['HS-2026-002', 'Trần Thị B', '34.0', '10A1', 'Đã phân lớp'],
-      ['HS-2026-004', 'Phạm Thị D', '32.8', '10A3', 'Đã phân lớp'],
-      ['HS-2026-008', 'Bùi Thị H', '31.5', 'Chưa phân', 'Chờ phân lớp']
-    ]
+    rows: []
   },
   'school-admin-entrance-exams': {
     searchPlaceholder: 'Tìm kỳ thi',
     action: 'Tạo kỳ thi',
     columns: ['Mã kỳ thi', 'Tên kỳ thi', 'Ngày thi', 'Số thí sinh', 'Trạng thái'],
-    stats: [{ label: 'Kỳ thi', value: '2' }, { label: 'Thí sinh', value: '198' }, { label: 'Đã chấm', value: '176' }],
+    stats: [{ label: 'Kỳ thi', value: '0' }, { label: 'Thí sinh', value: '0' }, { label: 'Đã chấm', value: '0' }],
     statusOptions: ['Đang mở', 'Sắp mở', 'Đã đóng'],
-    rows: [
-      ['KT-001', 'Thi tuyển sinh chính thức', '20/06/2026', '198', 'Đang mở'],
-      ['KT-002', 'Thi chuyên môn', '22/06/2026', '64', 'Sắp mở']
-    ]
+    rows: []
   },
   'school-admin-announcements': {
     searchPlaceholder: 'Tìm thông báo',
     action: 'Tạo thông báo',
     columns: ['Mã thông báo', 'Tiêu đề', 'Đối tượng', 'Ngày đăng', 'Trạng thái'],
-    stats: [{ label: 'Thông báo', value: '6' }, { label: 'Đang hiển thị', value: '4' }, { label: 'Đã lưu nháp', value: '2' }],
+    stats: [{ label: 'Thông báo', value: '0' }, { label: 'Đang hiển thị', value: '0' }, { label: 'Đã lưu nháp', value: '0' }],
     statusOptions: ['Đang hiển thị', 'Đã lưu nháp'],
-    rows: [
-      ['TB-001', 'Thông báo nhập học', 'Học sinh trúng tuyển', '25/05/2026', 'Đang hiển thị'],
-      ['TB-002', 'Hướng dẫn nộp hồ sơ nhập học', 'Phụ huynh', '24/05/2026', 'Đang hiển thị'],
-      ['TB-003', 'Lịch thi chuyên môn', 'Thí sinh chuyên', '20/05/2026', 'Đã lưu nháp']
-    ]
+    rows: []
   },
   'school-admin-reports': {
     searchPlaceholder: 'Tìm báo cáo',
     action: 'Xuất báo cáo',
     columns: ['Mã báo cáo', 'Tên báo cáo', 'Kỳ dữ liệu', 'Người tạo', 'Trạng thái'],
-    stats: [{ label: 'Báo cáo', value: '12' }, { label: 'Đã xuất', value: '9' }, { label: 'Đang xử lý', value: '3' }],
+    stats: [{ label: 'Báo cáo', value: '0' }, { label: 'Đã xuất', value: '0' }, { label: 'Đang xử lý', value: '0' }],
     statusOptions: ['Đã xuất', 'Đang xử lý'],
-    rows: [
-      ['BC-001', 'Tổng hợp hồ sơ đăng ký', 'Tháng 5/2026', 'Admin trường', 'Đã xuất'],
-      ['BC-002', 'Thống kê kết quả xét tuyển', 'Năm 2026', 'Admin trường', 'Đang xử lý']
-    ]
+    rows: []
   },
   'school-admin-settings': {
     searchPlaceholder: '',
     action: 'Khôi phục mặc định',
     columns: [],
-    stats: [{ label: 'Trạng thái', value: 'Hoạt động' }, { label: 'Kỳ tuyển sinh', value: '2026-2027' }, { label: 'Cập nhật gần nhất', value: 'Hôm nay' }],
+    stats: [{ label: 'Tên trường', value: '—' }, { label: 'Mã trường', value: '—' }, { label: 'Cập nhật gần nhất', value: '—' }],
     statusOptions: [],
     rows: []
   }
 }
 
-const pageConfig = computed(() => pageConfigs[route.name as string] ?? pageConfigs['school-admin-reports']!)
+const loadedRows = ref<Record<string, string[][]>>({})
+const loadedStats = ref<Record<string, { label: string; value: string }[]>>({})
+const pageConfig = computed(() => {
+  const config = pageConfigs[route.name as string] ?? pageConfigs['school-admin-reports']!
+  return {
+    ...config,
+    rows: loadedRows.value[route.name as string] ?? [],
+    stats: loadedStats.value[route.name as string] ?? config.stats,
+  }
+})
 const filteredRows = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   return pageConfig.value.rows.filter(row => {
@@ -287,11 +284,157 @@ watch([searchQuery, statusFilter, () => route.name], () => {
 })
 
 const schoolSettings = ref({
-  name: 'THPT Chuyên',
-  code: 'THPT-001',
-  address: 'Phường Trung Tâm',
-  email: 'tuyensinh@example.com'
+  name: '',
+  code: '',
+  address: '',
+  email: '',
+  phone: ''
 })
+
+const getApiError = (error: unknown) => {
+  const response = error as { response?: { data?: { message?: string; error?: string } } }
+  return response.response?.data?.message ?? response.response?.data?.error ?? 'Vui lòng thử lại sau.'
+}
+const formatDate = (value?: string | null) => value
+  ? new Date(value).toLocaleDateString('vi-VN')
+  : '—'
+const applicationStatus = (status: string) => ({
+  submitted: 'Chờ duyệt',
+  under_review: 'Chờ duyệt',
+  approved: 'Đã duyệt',
+  needs_correction: 'Cần bổ sung',
+  rejected: 'Từ chối',
+}[status] ?? status)
+
+const loadDashboard = async () => {
+  try {
+    const stats = await schoolAdminApi.getDashboard()
+    quickStats.value = [
+      { ...quickStats.value[0]!, value: stats.total_applications },
+      { ...quickStats.value[1]!, value: stats.pending_review },
+      { ...quickStats.value[2]!, value: stats.approved },
+      { ...quickStats.value[3]!, value: stats.remaining_quota },
+    ]
+    const max = Math.max(stats.total_applications, 1)
+    statusData.value = [
+      { label: 'Chờ duyệt', count: stats.pending_review, percent: stats.pending_review / max * 100, type: 'warning' },
+      { label: 'Đã duyệt', count: stats.approved, percent: stats.approved / max * 100, type: 'success' },
+      { label: 'Cần bổ sung', count: stats.need_supplement, percent: stats.need_supplement / max * 100, type: 'info' },
+      { label: 'Từ chối', count: stats.rejected, percent: stats.rejected / max * 100, type: 'error' },
+    ]
+  } catch (error) {
+    toast.error('Không thể tải thống kê trường', getApiError(error))
+  }
+  try {
+    applicationRecords.value = await schoolAdminApi.listApplications()
+    recentApplications.value = applicationRecords.value.slice(0, 3).map(application => ({
+      id: application.application_no,
+      student: application.student_name,
+      wish: application.wish,
+      date: formatDate(application.submitted_at),
+      status: applicationStatus(application.status),
+      variant: application.status === 'approved' ? 'success'
+        : application.status === 'rejected' ? 'error'
+          : application.status === 'needs_correction' ? 'info' : 'warning',
+    }))
+  } catch (error) {
+    toast.error('Không thể tải hồ sơ gần đây', getApiError(error))
+  }
+  try {
+    const settings = await schoolAdminApi.getSettings()
+    schoolSettings.value = {
+      name: settings.name, code: settings.code, address: settings.address,
+      email: settings.email, phone: settings.phone,
+    }
+  } catch (error) {
+    toast.error('Không thể tải thông tin trường', getApiError(error))
+  }
+}
+
+const loadPageData = async () => {
+  const name = String(route.name)
+  try {
+    if (name === 'school-admin-dashboard') {
+      await loadDashboard()
+    } else if (name === 'school-admin-settings') {
+      const settings = await schoolAdminApi.getSettings()
+      schoolSettings.value = {
+        name: settings.name, code: settings.code, address: settings.address,
+        email: settings.email, phone: settings.phone,
+      }
+      loadedStats.value[name] = [
+        { label: 'Tên trường', value: settings.name },
+        { label: 'Mã trường', value: settings.code },
+        { label: 'Cập nhật gần nhất', value: formatDate(settings.updated_at) },
+      ]
+    } else if (name === 'school-admin-quotas') {
+      quotaRecords.value = await schoolAdminApi.listQuotas()
+      const total = quotaRecords.value.reduce((sum, quota) => sum + quota.allocated_seats, 0)
+      const used = quotaRecords.value.reduce((sum, quota) => sum + quota.used_seats, 0)
+      loadedRows.value[name] = quotaRecords.value.map(quota => [
+        `${quota.exam_name} · ${quota.program_code}`, quota.program_name, String(quota.allocated_seats),
+        String(quota.used_seats), quota.remaining_seats > 0 ? `Còn ${quota.remaining_seats} suất` : 'Đã đầy',
+      ])
+      loadedStats.value[name] = [
+        { label: 'Tổng chỉ tiêu', value: String(total) },
+        { label: 'Đã đăng ký', value: String(used) },
+        { label: 'Còn lại', value: String(Math.max(total - used, 0)) },
+      ]
+    } else if (name === 'school-admin-classes') {
+      classRecords.value = await schoolAdminApi.listClasses()
+      const count = classRecords.value.reduce((sum, item) => sum + item.student_count, 0)
+      loadedRows.value[name] = classRecords.value.map(item => [
+        item.class_code, item.class_name, String(item.grade_level), String(item.student_count),
+        item.student_count > 0 ? 'Đã phân lớp' : 'Chờ phân lớp',
+      ])
+      loadedStats.value[name] = [
+        { label: 'Số lớp', value: String(classRecords.value.length) },
+        { label: 'Đã phân lớp', value: String(classRecords.value.length) },
+        { label: 'Học sinh', value: String(count) },
+      ]
+    } else if (name === 'school-admin-entrance-exams') {
+      const exams = await schoolAdminApi.listEntranceExams()
+      loadedRows.value[name] = exams.map(exam => [
+        exam.exam_code, exam.exam_name, formatDate(exam.exam_date), String(exam.applicant_count),
+        exam.status === 'open' ? 'Đang mở'
+          : exam.status === 'closed' || exam.status === 'completed' ? 'Đã đóng' : 'Sắp mở',
+      ])
+      loadedStats.value[name] = [
+        { label: 'Kỳ thi', value: String(exams.length) },
+        { label: 'Thí sinh', value: String(exams.reduce((sum, exam) => sum + exam.applicant_count, 0)) },
+        { label: 'Đã chấm', value: String(exams.filter(exam => exam.status === 'completed').length) },
+      ]
+    } else if (name === 'school-admin-announcements') {
+      announcementRecords.value = await schoolAdminApi.listAnnouncements()
+      const published = announcementRecords.value.filter(item => item.published_at).length
+      loadedRows.value[name] = announcementRecords.value.map(item => [
+        item.id, item.title, item.target_type === 'all' ? 'Toàn hệ thống' : 'Học sinh trường',
+        formatDate(item.published_at ?? item.created_at), item.published_at ? 'Đang hiển thị' : 'Đã lưu nháp',
+      ])
+      loadedStats.value[name] = [
+        { label: 'Thông báo', value: String(announcementRecords.value.length) },
+        { label: 'Đang hiển thị', value: String(published) },
+        { label: 'Đã lưu nháp', value: String(announcementRecords.value.length - published) },
+      ]
+    } else if (name === 'school-admin-reports') {
+      reportRecords.value = await schoolAdminApi.listReports()
+      loadedRows.value[name] = reportRecords.value.map(item => [
+        item.id, item.report_name, item.period || '—', item.requested_by || 'Admin trường',
+        item.status === 'completed' ? 'Đã xuất' : 'Đang xử lý',
+      ])
+      loadedStats.value[name] = [
+        { label: 'Báo cáo', value: String(reportRecords.value.length) },
+        { label: 'Đã xuất', value: String(reportRecords.value.filter(item => item.status === 'completed').length) },
+        { label: 'Đang xử lý', value: String(reportRecords.value.filter(item => item.status !== 'completed').length) },
+      ]
+    }
+  } catch (error) {
+    toast.error('Không thể tải dữ liệu', getApiError(error))
+  }
+}
+
+onMounted(loadPageData)
+watch(() => route.name, loadPageData)
 
 const statusVariant = (status: string): 'success' | 'warning' | 'info' | 'error' => {
   if (status.includes('Đã') || status.includes('Hoạt động') || status.includes('đăng ký')) return 'success'
@@ -301,9 +444,137 @@ const statusVariant = (status: string): 'success' | 'warning' | 'info' | 'error'
 }
 
 const openApplications = () => router.push('/school-admin/applications')
-const handlePrimaryAction = () => { window.alert(pageConfig.value.action) }
-const handleRowAction = (id: string) => { window.alert(`Đang mở mục ${id}`) }
-const saveSettings = () => { window.alert('Đã lưu thay đổi thông tin trường.') }
+const downloadCsv = (filename: string, rows: string[][]) => {
+  const csv = rows.map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+const handlePrimaryAction = async () => {
+  if (route.name === 'school-admin-announcements') {
+    const title = window.prompt('Nhập tiêu đề thông báo')
+    if (!title?.trim()) return
+    const body = window.prompt('Nhập nội dung thông báo')
+    if (!body?.trim()) return
+    try {
+      await schoolAdminApi.createAnnouncement({ title: title.trim(), body: body.trim(), published_at: new Date().toISOString() })
+      toast.success('Đã tạo thông báo')
+      await loadPageData()
+    } catch (error) {
+      toast.error('Không thể tạo thông báo', getApiError(error))
+    }
+  } else if (route.name === 'school-admin-reports') {
+    downloadCsv('bao-cao-tuyen-sinh.csv', [pageConfig.value.columns, ...pageConfig.value.rows])
+  } else if (route.name === 'school-admin-classes') {
+    downloadCsv('danh-sach-lop.csv', [pageConfig.value.columns, ...pageConfig.value.rows])
+  } else if (route.name === 'school-admin-quotas') {
+    const programCode = window.prompt('Nhập mã chương trình cần cập nhật')
+    const quota = quotaRecords.value.find(item =>
+      `${item.exam_name} · ${item.program_code}` === programCode?.trim()
+    )
+    if (!quota) {
+      toast.info('Không tìm thấy mã chương trình')
+      return
+    }
+    const value = window.prompt('Nhập chỉ tiêu mới', String(quota.allocated_seats))
+    const allocatedSeats = Number(value)
+    if (value === null || !Number.isInteger(allocatedSeats) || allocatedSeats < 0) return
+    try {
+      await schoolAdminApi.updateQuota(quota.exam_id, quota.program_code, allocatedSeats)
+      toast.success('Đã cập nhật chỉ tiêu')
+      await loadPageData()
+    } catch (error) {
+      toast.error('Không thể cập nhật chỉ tiêu', getApiError(error))
+    }
+  } else if (route.name === 'school-admin-settings') {
+    try {
+      const settings = await schoolAdminApi.getSettings()
+      schoolSettings.value = {
+        name: settings.name, code: settings.code, address: settings.address,
+        email: settings.email, phone: settings.phone,
+      }
+      toast.success('Đã khôi phục thông tin đã lưu')
+    } catch (error) {
+      toast.error('Không thể tải thông tin đã lưu', getApiError(error))
+    }
+  } else {
+    toast.info('Chức năng này hiện chỉ cho phép xem dữ liệu.')
+  }
+}
+
+const handleRowAction = async (id: string, action: 'view' | 'edit') => {
+  if (route.name === 'school-admin-quotas') {
+    const quota = quotaRecords.value.find(item => `${item.exam_name} · ${item.program_code}` === id)
+    if (!quota) return
+    if (action === 'view') {
+      toast.info(quota.program_name, `${quota.used_seats}/${quota.allocated_seats} chỉ tiêu đã sử dụng.`)
+      return
+    }
+    const value = window.prompt('Nhập chỉ tiêu mới', String(quota.allocated_seats))
+    const allocatedSeats = Number(value)
+    if (value === null || !Number.isInteger(allocatedSeats) || allocatedSeats < 0) return
+    try {
+      await schoolAdminApi.updateQuota(quota.exam_id, quota.program_code, allocatedSeats)
+      toast.success('Đã cập nhật chỉ tiêu')
+      await loadPageData()
+    } catch (error) {
+      toast.error('Không thể cập nhật chỉ tiêu', getApiError(error))
+    }
+  } else if (route.name === 'school-admin-announcements') {
+    const announcement = announcementRecords.value.find(item => item.id === id)
+    if (!announcement) return
+    if (action === 'view') {
+      toast.info(announcement.title, announcement.body)
+      return
+    }
+    const title = window.prompt('Cập nhật tiêu đề', announcement.title)
+    if (!title?.trim()) return
+    const body = window.prompt('Cập nhật nội dung', announcement.body)
+    if (!body?.trim()) return
+    try {
+      await schoolAdminApi.updateAnnouncement(id, { title: title.trim(), body: body.trim() })
+      toast.success('Đã cập nhật thông báo')
+      await loadPageData()
+    } catch (error) {
+      toast.error('Không thể cập nhật thông báo', getApiError(error))
+    }
+  } else if (route.name === 'school-admin-classes') {
+    const schoolClass = classRecords.value.find(item => item.class_code === id)
+    if (!schoolClass) return
+    if (action === 'view') {
+      toast.info(schoolClass.class_name, `${schoolClass.student_count} học sinh · ${schoolClass.academic_year_name}`)
+      return
+    }
+    const studentId = window.prompt(`Nhập mã UUID học sinh cần xếp vào lớp ${schoolClass?.class_name ?? id}`)
+    if (!studentId?.trim()) return
+    try {
+      await schoolAdminApi.assignStudentToClass(studentId.trim(), schoolClass.id)
+      toast.success('Đã xếp lớp cho học sinh')
+      await loadPageData()
+    } catch (error) {
+      toast.error('Không thể xếp lớp', getApiError(error))
+    }
+  } else {
+    toast.info(action === 'view' ? `Mục ${id}` : 'Không có thao tác chỉnh sửa cho mục này.')
+  }
+}
+
+const saveSettings = async () => {
+  try {
+    const updated = await schoolAdminApi.updateSettings(schoolSettings.value)
+    schoolSettings.value = {
+      name: updated.name, code: updated.code, address: updated.address,
+      email: updated.email, phone: updated.phone,
+    }
+    toast.success('Đã lưu thay đổi thông tin trường')
+  } catch (error) {
+    toast.error('Không thể lưu thông tin trường', getApiError(error))
+  }
+}
 </script>
 
 <style scoped>

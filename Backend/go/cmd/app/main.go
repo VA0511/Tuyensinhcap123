@@ -19,7 +19,10 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/repository"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/district_admin_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/management_admin_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/parent_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/school_admin_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/student_usecase"
 )
 
@@ -70,12 +73,18 @@ func main() {
 	accountUC := account_usecase.NewAccountUseCase(accountRepo)
 	studentUC := student_usecase.NewStudentUseCase(studentRepo)
 	parentUC := parent_usecase.NewParentUseCase(studentRepo)
+	schoolAdminUC := school_admin_usecase.NewSchoolAdminUseCase(studentRepo)
+	districtAdminUC := district_admin_usecase.NewDistrictAdminUseCase(studentRepo, accountRepo)
+	managementAdminUC := management_admin_usecase.NewManagementAdminUseCase(studentRepo, accountRepo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authUC)
 	accountHandler := handlers.NewAccountHandler(accountUC)
 	studentHandler := handlers.NewStudentHandler(studentUC)
 	parentHandler := handlers.NewParentHandler(parentUC)
+	schoolAdminHandler := handlers.NewSchoolAdminHandler(schoolAdminUC)
+	districtAdminHandler := handlers.NewDistrictAdminHandler(districtAdminUC)
+	managementAdminHandler := handlers.NewManagementAdminHandler(managementAdminUC)
 
 	// Initialize Echo
 	e := echo.New()
@@ -103,6 +112,9 @@ func main() {
 	routes.RegisterAccountRoutes(api, accountHandler, authUC)
 	routes.RegisterStudentRoutes(api, studentHandler)
 	routes.RegisterParentRoutes(api, parentHandler)
+	routes.RegisterSchoolAdminRoutes(api, schoolAdminHandler)
+	routes.RegisterDistrictAdminRoutes(api, districtAdminHandler)
+	routes.RegisterManagementAdminRoutes(api, managementAdminHandler)
 
 	// Start server
 	go func() {

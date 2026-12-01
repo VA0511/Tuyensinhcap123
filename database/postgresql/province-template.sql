@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS admissions.schools (
     school_name     VARCHAR(250) NOT NULL,
     school_type     VARCHAR(40) NOT NULL DEFAULT 'secondary',
     address         TEXT,
+    contact_email   VARCHAR(255),
     phone           VARCHAR(40),
     is_active       BOOLEAN NOT NULL DEFAULT TRUE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),

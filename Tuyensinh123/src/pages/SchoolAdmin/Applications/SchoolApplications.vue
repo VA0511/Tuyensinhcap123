@@ -29,10 +29,7 @@
           </select>
           <select v-model="classFilter" class="filter-select">
             <option value="">Tất cả lớp</option>
-            <option value="10A1">10A1</option>
-            <option value="10A2">10A2</option>
-            <option value="10A3">10A3</option>
-            <option value="10A4">10A4</option>
+            <option v-for="className in availableClasses" :key="className" :value="className">{{ className }}</option>
           </select>
         </div>
       </section>
@@ -63,7 +60,7 @@
             <tbody>
               <tr v-for="app in paginatedApps" :key="app.id" :class="{ selected: selectedApps.includes(app.id) }">
                 <td><input type="checkbox" v-model="selectedApps" :value="app.id" /></td>
-                <td><code>{{ app.id }}</code></td>
+                <td><code>{{ app.applicationNo }}</code></td>
                 <td>{{ app.student }}</td>
                 <td>{{ app.dob }}</td>
                 <td><span class="wish-badge">{{ app.wish }}</span></td>
@@ -115,7 +112,7 @@
         <div class="application-modal__header">
           <div>
             <p class="application-modal__eyebrow">Chi tiết hồ sơ</p>
-            <h2 id="application-detail-title">{{ selectedApplication.id }}</h2>
+            <h2 id="application-detail-title">{{ selectedApplication.applicationNo }}</h2>
           </div>
           <button type="button" class="application-modal__close" aria-label="Đóng" @click="closeDetail">×</button>
         </div>
@@ -137,11 +134,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
+import { schoolAdminApi, type SchoolApplication } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 interface Application {
   id: string
+  applicationNo: string
   student: string
   dob: string
   wish: string
@@ -151,31 +151,73 @@ interface Application {
   statusClass: string
 }
 
-const applications = ref<Application[]>([
-  { id: 'HS-2026-001', student: 'Nguyễn Văn A', dob: '12/05/2014', wish: '1', class: '10A1', submitted: '20/05/2026', status: 'Chờ duyệt', statusClass: 'pending' },
-  { id: 'HS-2026-002', student: 'Trần Thị B', dob: '25/08/2014', wish: '1', class: '10A1', submitted: '18/05/2026', status: 'Đã duyệt', statusClass: 'approved' },
-  { id: 'HS-2026-003', student: 'Lê Văn C', dob: '03/11/2014', wish: '2', class: '10A2', submitted: '19/05/2026', status: 'Cần bổ sung', statusClass: 'supplement' },
-  { id: 'HS-2026-004', student: 'Phạm Thị D', dob: '17/02/2014', wish: '1', class: '10A3', submitted: '15/05/2026', status: 'Đã duyệt', statusClass: 'approved' },
-  { id: 'HS-2026-005', student: 'Hoàng Văn E', dob: '09/07/2014', wish: '3', class: '10A4', submitted: '21/05/2026', status: 'Từ chối', statusClass: 'rejected' },
-  { id: 'HS-2026-006', student: 'Vũ Thị F', dob: '30/01/2014', wish: '1', class: '10A1', submitted: '22/05/2026', status: 'Chờ duyệt', statusClass: 'pending' },
-  { id: 'HS-2026-007', student: 'Đặng Văn G', dob: '14/04/2014', wish: '2', class: '10A2', submitted: '23/05/2026', status: 'Chờ duyệt', statusClass: 'pending' },
-  { id: 'HS-2026-008', student: 'Bùi Thị H', dob: '22/09/2014', wish: '1', class: '10A3', submitted: '24/05/2026', status: 'Đã duyệt', statusClass: 'approved' },
-])
+const applications = ref<Application[]>([])
 
 const searchQuery = ref('')
 const statusFilter = ref('')
 const wishFilter = ref('')
 const classFilter = ref('')
+const availableClasses = ref<string[]>([])
 const selectedApps = ref<string[]>([])
 const selectAll = ref(false)
 const selectedApplication = ref<Application | null>(null)
 const currentPage = ref(1)
 const pageSize = 10
+const toast = useToast()
+
+const formatDate = (value?: string | null) => value
+  ? new Date(value).toLocaleDateString('vi-VN')
+  : '—'
+
+const toViewApplication = (application: SchoolApplication): Application => {
+  const statusByCode: Record<string, { label: string; className: string }> = {
+    submitted: { label: 'Chờ duyệt', className: 'pending' },
+    under_review: { label: 'Chờ duyệt', className: 'pending' },
+    approved: { label: 'Đã duyệt', className: 'approved' },
+    needs_correction: { label: 'Cần bổ sung', className: 'supplement' },
+    rejected: { label: 'Từ chối', className: 'rejected' },
+  }
+  const status = statusByCode[application.status] ?? { label: application.status, className: 'pending' }
+  return {
+    id: application.id,
+    applicationNo: application.application_no,
+    student: application.student_name,
+    dob: formatDate(application.date_of_birth),
+    wish: String(application.wish),
+    class: application.current_class_name ?? '',
+    submitted: formatDate(application.submitted_at),
+    status: status.label,
+    statusClass: status.className,
+  }
+}
+
+const errorMessage = (error: unknown) => {
+  const response = error as { response?: { data?: { message?: string; error?: string } } }
+  return response.response?.data?.message ?? response.response?.data?.error ?? 'Vui lòng thử lại sau.'
+}
+
+const loadApplications = async () => {
+  try {
+    applications.value = (await schoolAdminApi.listApplications()).map(toViewApplication)
+  } catch (error) {
+    toast.error('Không thể tải hồ sơ', errorMessage(error))
+  }
+}
+
+onMounted(async () => {
+  await loadApplications()
+  try {
+    const classes = await schoolAdminApi.listClasses()
+    availableClasses.value = classes.map(item => item.class_name)
+  } catch (error) {
+    toast.error('Không thể tải danh sách lớp', errorMessage(error))
+  }
+})
 
 const filteredApps = computed(() => {
   return applications.value.filter(app => {
     const matchesSearch = app.student.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
-                         app.id.toLowerCase().includes(searchQuery.value.toLowerCase())
+                         app.applicationNo.toLowerCase().includes(searchQuery.value.toLowerCase())
     const matchesStatus = !statusFilter.value || app.statusClass === statusFilter.value
     const matchesWish = !wishFilter.value || app.wish === wishFilter.value
     const matchesClass = !classFilter.value || app.class === classFilter.value
@@ -212,58 +254,63 @@ const toggleSelectAll = () => {
 
 const viewDetail = (app: Application) => {
   selectedApplication.value = app
+  schoolAdminApi.getApplication(app.id)
+    .then(application => { selectedApplication.value = toViewApplication(application) })
+    .catch(error => toast.error('Không thể tải chi tiết hồ sơ', errorMessage(error)))
 }
 
 const closeDetail = () => {
   selectedApplication.value = null
 }
 
-const approveAndClose = () => {
-  if (selectedApplication.value) approve(selectedApplication.value)
-  closeDetail()
+const approveAndClose = async () => {
+  if (selectedApplication.value && await updateStatus(selectedApplication.value, 'approved')) closeDetail()
 }
 
-const approve = (app: Application) => {
-  app.status = 'Đã duyệt'
-  app.statusClass = 'approved'
+const updateStatus = async (app: Application, status: 'approved' | 'supplement' | 'rejected') => {
+  try {
+    const updated = await schoolAdminApi.updateApplicationStatus(app.id, { status })
+    const view = toViewApplication(updated)
+    Object.assign(app, view)
+    if (selectedApplication.value?.id === app.id) selectedApplication.value = view
+    return true
+  } catch (error) {
+    toast.error('Không thể cập nhật hồ sơ', errorMessage(error))
+    return false
+  }
 }
 
-const requestSupplement = (app: Application) => {
-  app.status = 'Cần bổ sung'
-  app.statusClass = 'supplement'
-}
+const approve = (app: Application) => updateStatus(app, 'approved')
+
+const requestSupplement = (app: Application) => updateStatus(app, 'supplement')
 
 const reject = (app: Application) => {
-  if (confirm(`Từ chối hồ sơ ${app.student}?`)) {
-    app.status = 'Từ chối'
-    app.statusClass = 'rejected'
+  if (confirm(`Từ chối hồ sơ ${app.student}?`)) updateStatus(app, 'rejected')
+}
+
+const bulkUpdate = async (status: 'approved' | 'rejected') => {
+  const ids = selectedApps.value.filter(id =>
+    applications.value.some(app => app.id === id && app.statusClass === 'pending')
+  )
+  if (ids.length === 0) {
+    toast.info('Không có hồ sơ chờ duyệt được chọn')
+    return
   }
-}
-
-const bulkApprove = () => {
-  selectedApps.value.forEach(id => {
-    const app = applications.value.find(a => a.id === id)
-    if (app && app.status === 'Chờ duyệt') {
-      app.status = 'Đã duyệt'
-      app.statusClass = 'approved'
-    }
-  })
-  selectedApps.value = []
-  selectAll.value = false
-}
-
-const bulkReject = () => {
-  if (confirm(`Từ chối ${selectedApps.value.length} hồ sơ?`)) {
-    selectedApps.value.forEach(id => {
-      const app = applications.value.find(a => a.id === id)
-      if (app && app.status === 'Chờ duyệt') {
-        app.status = 'Từ chối'
-        app.statusClass = 'rejected'
-      }
-    })
+  try {
+    const result = await schoolAdminApi.bulkUpdateApplicationStatus({ application_ids: ids, status })
+    await loadApplications()
     selectedApps.value = []
     selectAll.value = false
+    toast.success('Đã cập nhật hồ sơ', `${result.updated} hồ sơ đã được cập nhật.`)
+  } catch (error) {
+    toast.error('Không thể cập nhật hồ sơ', errorMessage(error))
   }
+}
+
+const bulkApprove = () => bulkUpdate('approved')
+
+const bulkReject = () => {
+  if (confirm(`Từ chối ${selectedApps.value.length} hồ sơ?`)) bulkUpdate('rejected')
 }
 
 const clearSelection = () => {
@@ -273,7 +320,7 @@ const clearSelection = () => {
 
 const exportData = () => {
   const header = ['Mã hồ sơ', 'Học sinh', 'Ngày sinh', 'Nguyện vọng', 'Lớp', 'Ngày nộp', 'Trạng thái']
-  const rows = filteredApps.value.map(app => [app.id, app.student, app.dob, app.wish, app.class, app.submitted, app.status])
+  const rows = filteredApps.value.map(app => [app.applicationNo, app.student, app.dob, app.wish, app.class, app.submitted, app.status])
   const csv = [header, ...rows]
     .map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(','))
     .join('\r\n')

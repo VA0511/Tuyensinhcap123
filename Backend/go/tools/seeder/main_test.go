@@ -4,8 +4,8 @@ import "testing"
 
 func TestMigrationTargetsUseConfiguredCentralAndProvinceDatabases(t *testing.T) {
 	targets := migrationTargets("central-config", "province-config")
-	if len(targets) != 2 {
-		t.Fatalf("got %d migration targets, want 2", len(targets))
+	if len(targets) != 3 {
+		t.Fatalf("got %d migration targets, want 3", len(targets))
 	}
 
 	if targets[0].file != "01_create_core_schema.sql" ||
@@ -15,5 +15,9 @@ func TestMigrationTargetsUseConfiguredCentralAndProvinceDatabases(t *testing.T) 
 	if targets[1].file != "02_create_province_schema.sql" ||
 		targets[1].database != "province" || targets[1].url != "province-config" {
 		t.Fatal("province schema is not routed to the province database")
+	}
+	if targets[2].file != "03_add_school_contact_email.sql" ||
+		targets[2].database != "province" || targets[2].url != "province-config" {
+		t.Fatal("school contact email migration is not routed to the province database")
 	}
 }

@@ -23,40 +23,40 @@
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">1,247</p>
+            <p class="stat-value">{{ provinceStats.applications.toLocaleString() }}</p>
             <p class="stat-label">Tổng học sinh đăng ký</p>
           </div>
-          <span class="stat-trend positive">+12% so với năm ngoái</span>
+          <span class="stat-trend neutral">{{ provinceStats.pending.toLocaleString() }} đang chờ xử lý</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #10b981, #059669);">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"></path><path d="M5 21V5l7-3 7 3v16"></path><path d="M9 9h1"></path><path d="M14 9h1"></path><path d="M9 13h1"></path><path d="M14 13h1"></path><path d="M10 21v-4h4v4"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">84</p>
+            <p class="stat-value">{{ provinceStats.schools.toLocaleString() }}</p>
             <p class="stat-label">Trường tham gia tuyển sinh</p>
           </div>
-          <span class="stat-trend positive">5 trường mới năm nay</span>
+          <span class="stat-trend neutral">{{ provinceStats.departments }} Phòng GD&ĐT</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #f59e0b, #f97316);">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">15,000</p>
+            <p class="stat-value">{{ provinceStats.total_quota.toLocaleString() }}</p>
             <p class="stat-label">Chỉ tiêu tuyển sinh tổng</p>
           </div>
-          <span class="stat-trend neutral">Đang phân bổ</span>
+          <span class="stat-trend neutral">Tổng chỉ tiêu đã lưu</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #8b5cf6, #7c3aed);">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
           </div>
           <div class="stat-content">
-            <p class="stat-value">3</p>
+            <p class="stat-value">{{ provinceStats.active_exams }}</p>
             <p class="stat-label">Kỳ thi sắp tới</p>
           </div>
-          <span class="stat-trend neutral">Kỳ thi chính: 15/06</span>
+          <span class="stat-trend neutral">Đang mở hoặc đã công bố</span>
         </div>
       </section>
 
@@ -71,14 +71,15 @@
             </select>
           </div>
           <div class="chart-placeholder">
-            <div class="chart-bars">
+            <div v-if="chartData.length" class="chart-bars">
               <div class="bar" v-for="item in chartData" :key="item.label" :style="{ height: item.height + '%' }" :title="item.label + ': ' + item.value">
                 <span class="bar-value">{{ item.value }}</span>
               </div>
             </div>
-            <div class="chart-labels">
+            <div v-if="chartData.length" class="chart-labels">
               <span v-for="item in chartData" :key="item.label">{{ item.label }}</span>
             </div>
+            <p v-else class="chart-empty">Chưa có dữ liệu lịch sử để hiển thị xu hướng.</p>
           </div>
         </div>
         <div class="chart-card">
@@ -89,21 +90,21 @@
             <div class="donut-svg-wrapper">
               <svg viewBox="0 0 120 120" class="donut-svg">
                 <circle class="donut-bg" cx="60" cy="60" r="50"></circle>
-                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="segment1" stroke="#3b82f6"></circle>
-                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="segment2" stroke="#10b981" stroke-dashoffset="314"></circle>
-                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="segment3" stroke="#f59e0b" stroke-dashoffset="440"></circle>
-                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="segment4" stroke="#ef4444" stroke-dashoffset="502"></circle>
+                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="schoolTypeSegments[0]" stroke="#3b82f6"></circle>
+                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="schoolTypeSegments[1]" stroke="#10b981" stroke-dashoffset="314"></circle>
+                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="schoolTypeSegments[2]" stroke="#f59e0b" stroke-dashoffset="440"></circle>
+                <circle class="donut-segment" cx="60" cy="60" r="50" :stroke-dasharray="schoolTypeSegments[3]" stroke="#ef4444" stroke-dashoffset="502"></circle>
               </svg>
               <div class="donut-center">
-                <span class="donut-total">84</span>
+                <span class="donut-total">{{ provinceStats.schools }}</span>
                 <span class="donut-unit">trường</span>
               </div>
             </div>
             <ul class="donut-legend">
-              <li><span class="legend-dot" style="background: #3b82f6;"></span> Cấp 3: 28</li>
-              <li><span class="legend-dot" style="background: #10b981;"></span> Cấp 2: 22</li>
-              <li><span class="legend-dot" style="background: #f59e0b;"></span> Cấp 1: 24</li>
-              <li><span class="legend-dot" style="background: #ef4444;"></span> Mầm non: 10</li>
+              <li><span class="legend-dot" style="background: #3b82f6;"></span> THPT: {{ schoolTypeCounts.upper_secondary }}</li>
+              <li><span class="legend-dot" style="background: #10b981;"></span> THCS: {{ schoolTypeCounts.lower_secondary }}</li>
+              <li><span class="legend-dot" style="background: #f59e0b;"></span> Tiểu học: {{ schoolTypeCounts.primary }}</li>
+              <li><span class="legend-dot" style="background: #ef4444;"></span> Khác: {{ schoolTypeCounts.other }}</li>
             </ul>
           </div>
         </div>
@@ -157,11 +158,11 @@
             <div class="province-search"><input v-model="examSearch" type="search" placeholder="Tìm tên hoặc mã kỳ thi" aria-label="Tìm kỳ thi" /></div>
             <div class="province-filter">
               <select v-model="examStatus" aria-label="Lọc trạng thái kỳ thi"><option value="">Tất cả trạng thái</option><option value="Đang mở">Đang mở</option><option value="Sắp mở">Sắp mở</option><option value="Đã đóng">Đã đóng</option></select>
-              <button type="button" class="province-primary" @click="createExam">Tạo kỳ thi</button>
+              <button type="button" class="province-primary" @click="exportExams">Xuất danh sách</button>
             </div>
           </div>
           <div class="province-stats">
-            <div><span>Kỳ thi</span><strong>{{ exams.length }}</strong></div><div><span>Tổng chỉ tiêu</span><strong>15.000</strong></div><div><span>Đang đăng ký</span><strong>1.247</strong></div>
+            <div><span>Kỳ thi</span><strong>{{ exams.length }}</strong></div><div><span>Tổng chỉ tiêu</span><strong>{{ exams.reduce((sum, exam) => sum + exam.quota, 0).toLocaleString() }}</strong></div><div><span>Hồ sơ đã nộp</span><strong>{{ exams.reduce((sum, exam) => sum + exam.registered, 0).toLocaleString() }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã kỳ thi</th><th>Tên kỳ thi</th><th>Ngày thi</th><th>Chỉ tiêu</th><th>Đăng ký</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
             <tr v-for="exam in filteredExams" :key="exam.id"><td><code>{{ exam.id }}</code></td><td>{{ exam.name }}</td><td>{{ exam.date }}</td><td>{{ exam.quota }}</td><td>{{ exam.registered }}</td><td><span :class="['province-badge', exam.statusClass]">{{ exam.status }}</span></td><td><div class="province-actions"><button type="button" @click="toggleExam(exam)">{{ exam.status === 'Đang mở' ? 'Đóng kỳ thi' : 'Mở kỳ thi' }}</button><button type="button" @click="editExam(exam)">Sửa</button></div></td></tr>
@@ -177,10 +178,10 @@
             </div>
           </div>
           <div class="province-stats">
-            <div><span>Tổng hồ sơ</span><strong>{{ provinceApplications.length }}</strong></div><div><span>Chờ duyệt</span><strong>{{ provinceApplications.filter(a => a.status === 'Chờ duyệt').length }}</strong></div><div><span>Đã duyệt</span><strong>{{ provinceApplications.filter(a => a.status === 'Đã duyệt').length }}</strong></div>
+            <div><span>Tổng hồ sơ</span><strong>{{ applications.length }}</strong></div><div><span>Chờ duyệt</span><strong>{{ applications.filter(application => ['Chờ duyệt', 'Đang xử lý'].includes(application.status)).length }}</strong></div><div><span>Đã duyệt</span><strong>{{ applications.filter(application => application.status === 'Đã duyệt').length }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã hồ sơ</th><th>Học sinh</th><th>Trường</th><th>Huyện/Phòng</th><th>Ngày nộp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-            <tr v-for="application in filteredApplications" :key="application.id"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button><button type="button" :disabled="application.status === 'Đã duyệt'" @click="approveProvinceApplication(application)">Duyệt</button></div></td></tr>
+            <tr v-for="application in filteredApplications" :key="application.id"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button></div></td></tr>
           </tbody></table></div>
         </div>
 
@@ -188,15 +189,15 @@
           <div class="province-toolbar">
             <div class="province-search"><input v-model="accountSearch" type="search" placeholder="Tìm tên, email hoặc vai trò" aria-label="Tìm tài khoản" /></div>
             <div class="province-filter">
-              <select v-model="accountRole" aria-label="Lọc vai trò"><option value="">Tất cả vai trò</option><option value="Admin sở">Admin sở</option><option value="Admin phòng">Admin phòng</option><option value="Admin trường">Admin trường</option></select>
-              <button type="button" class="province-primary" @click="createAccount">Thêm tài khoản</button>
+              <select v-model="accountRole" aria-label="Lọc vai trò"><option value="">Tất cả vai trò</option><option value="Admin sở">Admin sở</option><option value="Admin phòng">Admin phòng</option><option value="Admin huyện">Admin huyện</option><option value="Admin trường">Admin trường</option></select>
+              <button type="button" class="province-primary" @click="exportAccounts">Xuất danh sách</button>
             </div>
           </div>
           <div class="province-stats">
             <div><span>Tài khoản</span><strong>{{ accounts.length }}</strong></div><div><span>Đang hoạt động</span><strong>{{ accounts.filter(a => a.status === 'Hoạt động').length }}</strong></div><div><span>Đã khóa</span><strong>{{ accounts.filter(a => a.status === 'Đã khóa').length }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã tài khoản</th><th>Họ và tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-            <tr v-for="account in filteredAccounts" :key="account.id"><td><code>{{ account.id }}</code></td><td>{{ account.name }}</td><td>{{ account.email }}</td><td>{{ account.role }}</td><td><span :class="['province-badge', account.statusClass]">{{ account.status }}</span></td><td><div class="province-actions"><button type="button" @click="toggleAccount(account)">{{ account.status === 'Hoạt động' ? 'Khóa' : 'Mở khóa' }}</button><button type="button" @click="editAccount(account)">Sửa</button></div></td></tr>
+            <tr v-for="account in filteredAccounts" :key="account.id"><td><code>{{ account.id }}</code></td><td>{{ account.name }}</td><td>{{ account.email }}</td><td>{{ account.role }}</td><td><span :class="['province-badge', account.statusClass]">{{ account.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewAccount(account)">Xem</button></div></td></tr>
           </tbody></table></div>
         </div>
 
@@ -204,8 +205,8 @@
           <div class="province-toolbar">
             <div class="province-search"><input v-model="provinceReportSearch" type="search" placeholder="Tìm tên báo cáo" aria-label="Tìm báo cáo" /></div>
             <div class="province-filter">
-              <select v-model="provinceReportPeriod" aria-label="Chọn kỳ báo cáo"><option value="">Tất cả kỳ</option><option value="Tháng 5/2026">Tháng 5/2026</option><option value="Năm 2026">Năm 2026</option></select>
-              <button type="button" class="province-primary" @click="createProvinceReport">Tạo báo cáo</button>
+              <select v-model="provinceReportPeriod" aria-label="Chọn kỳ báo cáo"><option value="">Tất cả kỳ</option><option v-for="period in reportPeriods" :key="period" :value="period">{{ period }}</option></select>
+              <button type="button" class="province-primary" @click="exportProvinceReports">Xuất danh sách</button>
             </div>
           </div>
           <div class="province-stats">
@@ -234,133 +235,116 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
+import { provinceAdminApi, type AdminApplication, type AdminExam, type AdminSchool, type AdminReport, type DistrictAccount, type ProvinceAdminStats } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 const route = useRoute()
-
+const toast = useToast()
 const pageTitle = computed(() => String(route.meta.title ?? 'Tổng quan'))
 const pageDescription = computed(() => String(route.meta.description ?? 'Theo dõi tình hình tuyển sinh toàn tỉnh.'))
-
+const provinceStats = ref<ProvinceAdminStats>({ districts: 0, departments: 0, schools: 0, applications: 0, pending: 0, total_quota: 0, active_exams: 0 })
+const provinceSchools = ref<AdminSchool[]>([])
+const chartData = ref<Array<{ label: string; value: number; height: number }>>([])
 const selectedPeriod = ref('month')
+const schoolTypeCounts = computed(() => ({
+  upper_secondary: provinceSchools.value.filter(school => school.type === 'upper_secondary').length,
+  lower_secondary: provinceSchools.value.filter(school => ['secondary', 'lower_secondary'].includes(school.type)).length,
+  primary: provinceSchools.value.filter(school => school.type === 'primary').length,
+  other: provinceSchools.value.filter(school => !['upper_secondary', 'secondary', 'lower_secondary', 'primary'].includes(school.type)).length,
+}))
+const schoolTypeSegments = computed(() => {
+  const counts = Object.values(schoolTypeCounts.value)
+  const total = counts.reduce((sum, count) => sum + count, 0)
+  return counts.map(count => `${total ? count / total * 314 : 0} 314`)
+})
 
-const chartData = ref([
-  { label: 'T2', value: 120, height: 45 },
-  { label: 'T3', value: 180, height: 68 },
-  { label: 'T4', value: 150, height: 56 },
-  { label: 'T5', value: 210, height: 79 },
-  { label: 'T6', value: 265, height: 100 },
-  { label: 'T7', value: 200, height: 75 },
-  { label: 'CN', value: 90, height: 34 },
-])
-
-const segment1 = computed(() => `${(28/84) * 314} 314`)
-const segment2 = computed(() => `${(22/84) * 314} 314`)
-const segment3 = computed(() => `${(24/84) * 314} 314`)
-const segment4 = computed(() => `${(10/84) * 314} 314`)
+const statusLabels: Record<string, string> = {
+  draft: 'Bản nháp', published: 'Sắp mở', open: 'Đang mở', closed: 'Đã đóng',
+  completed: 'Đã hoàn thành', cancelled: 'Đã hủy', submitted: 'Chờ duyệt',
+  under_review: 'Đang xử lý', needs_correction: 'Cần bổ sung', approved: 'Đã duyệt',
+  rejected: 'Từ chối',
+}
+const statusClass = (status: string) => status === 'approved' || status === 'completed' || status === 'open'
+  ? 'open' : status === 'needs_correction' ? 'supplement'
+    : status === 'rejected' || status === 'cancelled' || status === 'closed' ? 'full' : 'submitted'
+const label = (status: string) => statusLabels[status] ?? status
+const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'
+const exams = ref<Array<{ id: string; name: string; date: string; quota: number; registered: number; status: string; statusClass: string }>>([])
+const applications = ref<Array<{ id: string; student: string; school: string; department: string; date: string; status: string; statusClass: string }>>([])
+const accounts = ref<Array<{ id: string; name: string; email: string; role: string; status: string; statusClass: string }>>([])
+const provinceReports = ref<Array<{ id: string; title: string; period: string; created: string; status: string; statusClass: string }>>([])
 
 const examSearch = ref('')
 const examStatus = ref('')
-const exams = ref([
-  { id: 'KT-2026-01', name: 'Thi tuyển sinh lớp 10', date: '10/06/2026', quota: 15000, registered: 1247, status: 'Đang mở', statusClass: 'open' },
-  { id: 'KT-2026-02', name: 'Thi tuyển sinh chuyên', date: '15/06/2026', quota: 2400, registered: 532, status: 'Sắp mở', statusClass: 'submitted' },
-  { id: 'KT-2026-03', name: 'Xét tuyển bổ sung', date: '15/07/2026', quota: 800, registered: 0, status: 'Đã đóng', statusClass: 'full' }
-])
 const filteredExams = computed(() => exams.value.filter(exam =>
   (!examStatus.value || exam.status === examStatus.value) &&
   (!examSearch.value || `${exam.id} ${exam.name}`.toLowerCase().includes(examSearch.value.toLowerCase()))
 ))
-
 const applicationSearch = ref('')
 const applicationStatus = ref('')
-const provinceApplications = ref([
-  { id: 'HS-2026-045', student: 'Nguyễn Văn X', school: 'THPT Chuyên A', department: 'Phòng GD&ĐT Quận 1', date: '24/05/2026', status: 'Chờ duyệt', statusClass: 'submitted' },
-  { id: 'HS-2026-052', student: 'Trần Thị Y', school: 'THPT B', department: 'Phòng GD&ĐT Quận 2', date: '24/05/2026', status: 'Đã duyệt', statusClass: 'open' },
-  { id: 'HS-2026-067', student: 'Lê Văn Z', school: 'THCS C', department: 'Huyện Gia Lâm', date: '23/05/2026', status: 'Cần bổ sung', statusClass: 'supplement' }
-])
-const filteredApplications = computed(() => provinceApplications.value.filter(application =>
+const filteredApplications = computed(() => applications.value.filter(application =>
   (!applicationStatus.value || application.status === applicationStatus.value) &&
   (!applicationSearch.value || `${application.id} ${application.student} ${application.school} ${application.department}`.toLowerCase().includes(applicationSearch.value.toLowerCase()))
 ))
-
 const accountSearch = ref('')
 const accountRole = ref('')
-const accounts = ref([
-  { id: 'TK-001', name: 'Nguyễn Minh Hà', email: 'ha@example.com', role: 'Admin sở', status: 'Hoạt động', statusClass: 'open' },
-  { id: 'TK-002', name: 'Trần Quốc Anh', email: 'anh@example.com', role: 'Admin phòng', status: 'Hoạt động', statusClass: 'open' },
-  { id: 'TK-003', name: 'Lê Thu Trang', email: 'trang@example.com', role: 'Admin trường', status: 'Đã khóa', statusClass: 'full' }
-])
 const filteredAccounts = computed(() => accounts.value.filter(account =>
   (!accountRole.value || account.role === accountRole.value) &&
   (!accountSearch.value || `${account.id} ${account.name} ${account.email} ${account.role}`.toLowerCase().includes(accountSearch.value.toLowerCase()))
 ))
-
 const provinceReportSearch = ref('')
 const provinceReportPeriod = ref('')
-const provinceReports = ref([
-  { id: 'BC-001', title: 'Tổng hợp tuyển sinh toàn tỉnh', period: 'Tháng 5/2026', created: '25/05/2026', status: 'Đã xuất', statusClass: 'open' },
-  { id: 'BC-002', title: 'Phân bổ chỉ tiêu theo khu vực', period: 'Năm 2026', created: '24/05/2026', status: 'Đang xử lý', statusClass: 'submitted' }
-])
+const reportPeriods = computed(() => [...new Set(provinceReports.value.map(report => report.period).filter(period => period !== '—'))])
 const filteredProvinceReports = computed(() => provinceReports.value.filter(report =>
   (!provinceReportPeriod.value || report.period === provinceReportPeriod.value) &&
   (!provinceReportSearch.value || `${report.id} ${report.title}`.toLowerCase().includes(provinceReportSearch.value.toLowerCase()))
 ))
-
-const provinceSettings = ref({
-  name: 'Tỉnh/Thành phố',
-  code: 'SO-GD-001',
-  email: 'tuyensinh@example.com',
-  hotline: '1800-1234',
-  schoolYear: '2026-2027',
-  deadline: '2026-07-10',
-  allowSupplement: true,
-  requireReview: true,
-  autoNotify: true
-})
+const provinceSettings = ref({ name: '', code: '', email: '', hotline: '', schoolYear: '', deadline: '', allowSupplement: false, requireReview: false, autoNotify: false })
 const defaultProvinceSettings = { ...provinceSettings.value }
 
-const createExam = () => {
-  const next = exams.value.length + 1
-  exams.value.unshift({ id: `KT-2026-${String(next).padStart(2, '0')}`, name: 'Kỳ thi tuyển sinh mới', date: '01/08/2026', quota: 0, registered: 0, status: 'Sắp mở', statusClass: 'submitted' })
+const roleLabels: Record<string, string> = {
+  province_admin: 'Admin sở', department_admin: 'Admin phòng',
+  district_admin: 'Admin huyện', school_admin: 'Admin trường',
 }
-const toggleExam = (exam: (typeof exams.value)[number]) => {
-  exam.status = exam.status === 'Đang mở' ? 'Đã đóng' : 'Đang mở'
-  exam.statusClass = exam.status === 'Đang mở' ? 'open' : 'full'
-}
-const editExam = (exam: (typeof exams.value)[number]) => {
-  const value = window.prompt(`Chỉnh sửa chỉ tiêu cho ${exam.name}`, String(exam.quota))
-  if (value === null) return
-  const quota = Number(value)
-  if (Number.isFinite(quota) && quota >= 0) exam.quota = quota
-}
-const exportApplications = () => {
-  exportCsv('ho-so-toan-tinh.csv', ['Mã hồ sơ', 'Học sinh', 'Trường', 'Đơn vị', 'Ngày nộp', 'Trạng thái'], provinceApplications.value.map(a => [a.id, a.student, a.school, a.department, a.date, a.status]))
-}
-const viewProvinceApplication = (application: (typeof provinceApplications.value)[number]) => alert(`Xem hồ sơ ${application.id}: ${application.student}`)
-const approveProvinceApplication = (application: (typeof provinceApplications.value)[number]) => {
-  application.status = 'Đã duyệt'
-  application.statusClass = 'open'
-}
-const createAccount = () => {
-  accounts.value.unshift({ id: `TK-${String(accounts.value.length + 1).padStart(3, '0')}`, name: 'Tài khoản mới', email: 'new@example.com', role: 'Admin trường', status: 'Hoạt động', statusClass: 'open' })
-}
-const toggleAccount = (account: (typeof accounts.value)[number]) => {
-  account.status = account.status === 'Hoạt động' ? 'Đã khóa' : 'Hoạt động'
-  account.statusClass = account.status === 'Hoạt động' ? 'open' : 'full'
-}
-const editAccount = (account: (typeof accounts.value)[number]) => {
-  const value = window.prompt(`Chỉnh sửa tên tài khoản ${account.id}`, account.name)
-  if (value?.trim()) account.name = value.trim()
-}
-const createProvinceReport = () => {
-  provinceReports.value.unshift({ id: `BC-${String(provinceReports.value.length + 1).padStart(3, '0')}`, title: 'Báo cáo tuyển sinh mới', period: provinceReportPeriod.value || 'Năm 2026', created: '25/05/2026', status: 'Đang xử lý', statusClass: 'submitted' })
-}
-const previewProvinceReport = (report: (typeof provinceReports.value)[number]) => alert(`Xem báo cáo ${report.id}: ${report.title}`)
-const exportProvinceReport = (report: (typeof provinceReports.value)[number]) => exportCsv(`${report.id}.csv`, ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'], [[report.id, report.title, report.period, report.created, report.status]])
-const saveProvinceSettings = () => alert('Đã lưu cài đặt hệ thống tuyển sinh')
-const resetProvinceSettings = () => { provinceSettings.value = { ...defaultProvinceSettings } }
 
+onMounted(async () => {
+  const [statsResult, schoolsResult, examsResult, applicationsResult, accountsResult, reportsResult] = await Promise.allSettled([
+    provinceAdminApi.getDashboard(), provinceAdminApi.listSchools(), provinceAdminApi.listExams(),
+    provinceAdminApi.listApplications(), provinceAdminApi.listAccounts(), provinceAdminApi.listReports(),
+  ])
+  if (statsResult.status === 'fulfilled') provinceStats.value = statsResult.value
+  else toast.error('Không thể tải thống kê tỉnh', 'Vui lòng thử lại sau.')
+  if (schoolsResult.status === 'fulfilled') provinceSchools.value = schoolsResult.value
+  else toast.error('Không thể tải trường học', 'Vui lòng thử lại sau.')
+  if (examsResult.status === 'fulfilled') exams.value = examsResult.value.map((exam: AdminExam) => ({
+    id: exam.code, name: exam.name, date: formatDate(exam.exam_date), quota: exam.allocated_seats,
+    registered: exam.application_count, status: label(exam.status), statusClass: statusClass(exam.status),
+  }))
+  else toast.error('Không thể tải kỳ thi', 'Vui lòng thử lại sau.')
+  if (applicationsResult.status === 'fulfilled') applications.value = applicationsResult.value.map((application: AdminApplication) => ({
+    id: application.application_no, student: application.student_name, school: application.school_name,
+    department: application.district_name, date: formatDate(application.submitted_at),
+    status: label(application.status), statusClass: statusClass(application.status),
+  }))
+  else toast.error('Không thể tải hồ sơ', 'Vui lòng thử lại sau.')
+  if (accountsResult.status === 'fulfilled') accounts.value = accountsResult.value.map((account: DistrictAccount) => ({
+    id: account.id, name: account.display_name, email: account.email ?? account.username,
+    role: roleLabels[account.role_code] ?? account.role_code, status: account.is_active ? 'Hoạt động' : 'Đã khóa',
+    statusClass: account.is_active ? 'open' : 'full',
+  }))
+  else toast.error('Không thể tải tài khoản', 'Vui lòng thử lại sau.')
+  if (reportsResult.status === 'fulfilled') provinceReports.value = reportsResult.value.map((report: AdminReport) => ({
+    id: report.id, title: report.report_name, period: report.period || '—',
+    created: formatDate(report.created_at), status: label(report.status), statusClass: statusClass(report.status),
+  }))
+  else toast.error('Không thể tải báo cáo', 'Vui lòng thử lại sau.')
+})
+
+const toggleExam = (exam: (typeof exams.value)[number]) => toast.info('Chưa hỗ trợ cập nhật kỳ thi', exam.name)
+const editExam = (exam: (typeof exams.value)[number]) => toast.info('Chưa hỗ trợ chỉnh sửa kỳ thi', exam.name)
 const exportCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
   const csv = [headers, ...rows].map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
@@ -370,6 +354,24 @@ const exportCsv = (filename: string, headers: string[], rows: (string | number)[
   link.click()
   URL.revokeObjectURL(url)
 }
+const exportApplications = () => exportCsv('ho-so-toan-tinh.csv',
+  ['Mã hồ sơ', 'Học sinh', 'Trường', 'Huyện', 'Ngày nộp', 'Trạng thái'],
+  applications.value.map(application => [application.id, application.student, application.school, application.department, application.date, application.status]))
+const viewProvinceApplication = (application: (typeof applications.value)[number]) => toast.info(application.student, `${application.id} · ${application.school} · ${application.status}`)
+const approveProvinceApplication = (application: (typeof applications.value)[number]) => toast.info('Admin Sở chỉ xem hồ sơ', `Không thể đổi trạng thái ${application.id} từ màn hình này.`)
+const exportExams = () => exportCsv('ky-thi-toan-tinh.csv', ['Mã kỳ thi', 'Tên kỳ thi', 'Ngày thi', 'Chỉ tiêu', 'Hồ sơ', 'Trạng thái'],
+  exams.value.map(exam => [exam.id, exam.name, exam.date, exam.quota, exam.registered, exam.status]))
+const exportAccounts = () => exportCsv('tai-khoan-quan-tri.csv', ['Mã', 'Tên', 'Email', 'Vai trò', 'Trạng thái'],
+  accounts.value.map(account => [account.id, account.name, account.email, account.role, account.status]))
+const viewAccount = (account: (typeof accounts.value)[number]) => toast.info(account.name, `${account.email} · ${account.role} · ${account.status}`)
+const exportProvinceReports = () => exportCsv('bao-cao-toan-tinh.csv', ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'],
+  provinceReports.value.map(report => [report.id, report.title, report.period, report.created, report.status]))
+const previewProvinceReport = (report: (typeof provinceReports.value)[number]) => toast.info(report.title, `${report.period} · ${report.status}`)
+const exportProvinceReport = (report: (typeof provinceReports.value)[number]) => exportCsv(`${report.id}.csv`,
+  ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'],
+  [[report.id, report.title, report.period, report.created, report.status]])
+const saveProvinceSettings = () => toast.info('Chưa hỗ trợ lưu cài đặt', 'API cài đặt hệ thống chưa được cung cấp.')
+const resetProvinceSettings = () => { provinceSettings.value = { ...defaultProvinceSettings } }
 </script>
 
 <style scoped>

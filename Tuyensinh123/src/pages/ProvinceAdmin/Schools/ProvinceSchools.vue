@@ -62,7 +62,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="school in filteredSchools" :key="school.id">
+              <tr v-for="school in paginatedSchools" :key="school.id">
                 <td><code>{{ school.code }}</code></td>
                 <td>
                   <div class="school-name-cell">
@@ -107,11 +107,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
+import { provinceAdminApi, type AdminSchool } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 interface School {
-  id: number
+  id: string
   code: string
   name: string
   level: 'CAP_3' | 'CAP_2' | 'CAP_1' | 'MAM_NON'
@@ -125,24 +127,32 @@ interface School {
   statusLabel: string
 }
 
-const districts = ref([
-  'Phòng GD&ĐT Quận 1',
-  'Phòng GD&ĐT Quận 2',
-  'Huyện Gia Lâm',
-  'Huyện Đông Anh',
-  'Phòng GD&ĐT Quận 3',
-])
+const toast = useToast()
+const schools = ref<School[]>([])
+const districts = computed(() => [...new Set(schools.value.map(school => school.district).filter(Boolean))])
 
-const schools = ref<School[]>([
-  { id: 1, code: 'THPT-001', name: 'THPT Chuyên Phan Bội Châu', level: 'CAP_3', levelLabel: 'Cấp 3 (THPT)', district: 'Phòng GD&ĐT Quận 1', quota: 200, registered: 185, fillPercent: 93, fillColor: '#f59e0b', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 2, code: 'THPT-002', name: 'THPT Hà Nội - Amsterdam', level: 'CAP_3', levelLabel: 'Cấp 3 (THPT)', district: 'Phòng GD&ĐT Quận 1', quota: 180, registered: 172, fillPercent: 96, fillColor: '#ef4444', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 3, code: 'THPT-003', name: 'THPT Chuyên Hà Nội', level: 'CAP_3', levelLabel: 'Cấp 3 (THPT)', district: 'Phòng GD&ĐT Quận 2', quota: 220, registered: 156, fillPercent: 71, fillColor: '#3b82f6', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 4, code: 'THCS-001', name: 'THCS Lê Lợi', level: 'CAP_2', levelLabel: 'Cấp 2 (THCS)', district: 'Huyện Gia Lâm', quota: 300, registered: 245, fillPercent: 82, fillColor: '#10b981', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 5, code: 'THCS-002', name: 'THCS Trần Hưng Đạo', level: 'CAP_2', levelLabel: 'Cấp 2 (THCS)', district: 'Huyện Đông Anh', quota: 280, registered: 198, fillPercent: 71, fillColor: '#3b82f6', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 6, code: 'THPT-004', name: 'THPT Nguyễn Huệ', level: 'CAP_3', levelLabel: 'Cấp 3 (THPT)', district: 'Phòng GD&ĐT Quận 3', quota: 250, registered: 250, fillPercent: 100, fillColor: '#ef4444', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 7, code: 'THCS-003', name: 'THCS Nguyễn Du', level: 'CAP_2', levelLabel: 'Cấp 2 (THCS)', district: 'Huyện Gia Lâm', quota: 320, registered: 210, fillPercent: 66, fillColor: '#3b82f6', status: 'active', statusLabel: 'Hoạt động' },
-  { id: 8, code: 'TH-001', name: 'Trường Tiểu học Chu Văn An', level: 'CAP_1', levelLabel: 'Cấp 1 (Tiểu học)', district: 'Phòng GD&ĐT Quận 1', quota: 400, registered: 380, fillPercent: 95, fillColor: '#f59e0b', status: 'active', statusLabel: 'Hoạt động' },
-])
+const mapSchoolType = (type: string): School['level'] => {
+  if (type === 'upper_secondary') return 'CAP_3'
+  if (type === 'primary') return 'CAP_1'
+  if (type === 'other') return 'MAM_NON'
+  return 'CAP_2'
+}
+
+const mapSchool = (school: AdminSchool): School => {
+  const level = mapSchoolType(school.type)
+  const levelLabel = ({ CAP_3: 'Cấp 3 (THPT)', CAP_2: 'Cấp 2 (THCS)', CAP_1: 'Cấp 1 (Tiểu học)', MAM_NON: 'Khác' } as const)[level]
+  const fillPercent = school.allocated_seats > 0
+    ? Math.min(100, Math.round(school.application_count / school.allocated_seats * 100))
+    : 0
+  return {
+    id: school.id, code: school.code, name: school.name, level, levelLabel,
+    district: school.district_name, quota: school.allocated_seats,
+    registered: school.application_count, fillPercent,
+    fillColor: fillPercent >= 90 ? '#ef4444' : fillPercent >= 70 ? '#f59e0b' : '#3b82f6',
+    status: school.is_active ? 'active' : 'inactive',
+    statusLabel: school.is_active ? 'Hoạt động' : 'Ngừng hoạt động',
+  }
+}
 
 const searchQuery = ref('')
 const levelFilter = ref('')
@@ -177,10 +187,18 @@ const summaryStats = computed(() => [
   { label: 'Đầy chỉ tiêu', value: schools.value.filter(s => s.fillPercent >= 100).length, color: '#ef4444' },
 ])
 
-const openCreateModal = () => alert('Mở modal thêm trường mới')
-const editSchool = (school: School) => alert(`Chỉnh sửa: ${school.name}`)
-const viewDetail = (school: School) => alert(`Xem chi tiết: ${school.name}`)
-const manageQuota = (school: School) => alert(`Quản lý chỉ tiêu: ${school.name}`)
+onMounted(async () => {
+  try {
+    schools.value = (await provinceAdminApi.listSchools()).map(mapSchool)
+  } catch {
+    toast.error('Không thể tải danh sách trường', 'Vui lòng thử lại sau.')
+  }
+})
+
+const openCreateModal = () => toast.info('Chưa hỗ trợ thêm trường', 'API quản lý trường chưa được cung cấp.')
+const editSchool = (school: School) => toast.info('Chưa hỗ trợ chỉnh sửa trường', school.name)
+const viewDetail = (school: School) => toast.info(school.name, `${school.district || 'Chưa có đơn vị'} · ${school.registered} hồ sơ · ${school.quota} chỉ tiêu`)
+const manageQuota = (school: School) => toast.info('Chưa hỗ trợ chỉnh sửa chỉ tiêu', school.name)
 </script>
 
 <style scoped>

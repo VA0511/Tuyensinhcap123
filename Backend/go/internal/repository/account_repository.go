@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/google/uuid"
 
 	"github.com/tuyensinhcap123/backend/internal/domain/entity"
 )
@@ -24,6 +24,7 @@ type AccountRepository interface {
 	Update(ctx context.Context, account *entity.Account) error
 	UpdateLastLogin(ctx context.Context, id uuid.UUID) error
 	GetRoles(ctx context.Context, accountID uuid.UUID) ([]entity.AccountRole, error)
+	GetByIDs(ctx context.Context, accountIDs []uuid.UUID) ([]entity.Account, error)
 	AddRole(ctx context.Context, role *entity.AccountRole) error
 }
 
@@ -63,6 +64,34 @@ func (r *accountRepository) GetByID(ctx context.Context, id uuid.UUID) (*entity.
 		return nil, err
 	}
 	return &acc, nil
+}
+
+func (r *accountRepository) GetByIDs(ctx context.Context, accountIDs []uuid.UUID) ([]entity.Account, error) {
+	if len(accountIDs) == 0 {
+		return []entity.Account{}, nil
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, username, email, display_name, phone, status, created_at, updated_at
+		FROM core.accounts
+		WHERE id = ANY($1::uuid[])
+		ORDER BY display_name, username
+	`, accountIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	accounts := make([]entity.Account, 0)
+	for rows.Next() {
+		var account entity.Account
+		if err := rows.Scan(
+			&account.ID, &account.Username, &account.Email, &account.DisplayName,
+			&account.Phone, &account.Status, &account.CreatedAt, &account.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		accounts = append(accounts, account)
+	}
+	return accounts, rows.Err()
 }
 
 func (r *accountRepository) GetByUsername(ctx context.Context, username string) (*entity.Account, error) {

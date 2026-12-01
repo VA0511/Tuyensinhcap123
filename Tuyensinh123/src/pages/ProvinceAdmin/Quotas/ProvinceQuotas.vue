@@ -26,9 +26,7 @@
         <div class="filter-group">
           <select v-model="examFilter" class="filter-select">
             <option value="">Tất cả kỳ thi</option>
-            <option value="main">Kỳ thi chính (10/06)</option>
-            <option value="supplement">Kỳ thi bổ sung (15/07)</option>
-            <option value="review">Xét tuyển thẳng</option>
+            <option v-for="exam in examOptions" :key="exam.id" :value="exam.id">{{ exam.name }}</option>
           </select>
           <select v-model="schoolFilter" class="filter-select">
             <option value="">Tất cả trường</option>
@@ -86,7 +84,7 @@
                 <th>Kỳ thi</th>
                 <th>Cấp học</th>
                 <th>Chỉ tiêu phân bổ</th>
-                <th>Đã đăng ký</th>
+                <th>Đã sử dụng</th>
                 <th>Còn lại</th>
                 <th>Tỷ lệ điền</th>
                 <th>Trạng thái</th>
@@ -133,11 +131,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
+import { provinceAdminApi, type ProvinceAdminQuota } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 interface Quota {
-  id: number
+  id: string
+  examId: string
+  schoolId: string
   schoolCode: string
   schoolName: string
   exam: string
@@ -151,27 +153,25 @@ interface Quota {
   statusLabel: string
 }
 
-const schools = ref([
-  { id: 1, name: 'THPT Chuyên Phan Bội Châu' },
-  { id: 2, name: 'THPT Hà Nội - Amsterdam' },
-  { id: 3, name: 'THPT Chuyên Hà Nội' },
-  { id: 4, name: 'THCS Lê Lợi' },
-  { id: 5, name: 'THCS Trần Hưng Đạo' },
-  { id: 6, name: 'THPT Nguyễn Huệ' },
-  { id: 7, name: 'THCS Nguyễn Du' },
-  { id: 8, name: 'Trường Tiểu học Chu Văn An' },
-])
+const toast = useToast()
+const schools = ref<Array<{ id: string; name: string }>>([])
+const quotas = ref<Quota[]>([])
+const examOptions = computed(() => [...new Map(quotas.value.map(quota => [quota.examId, { id: quota.examId, name: quota.exam }])).values()])
 
-const quotas = ref<Quota[]>([
-  { id: 1, schoolCode: 'THPT-001', schoolName: 'THPT Chuyên Phan Bội Châu', exam: 'Kỳ thi chính', level: 'Cấp 3 (THPT)', allocated: 200, registered: 185, remaining: 15, fillRate: 93, fillColor: '#f59e0b', status: 'open', statusLabel: 'Đang mở' },
-  { id: 2, schoolCode: 'THPT-002', schoolName: 'THPT Hà Nội - Amsterdam', exam: 'Kỳ thi chính', level: 'Cấp 3 (THPT)', allocated: 180, registered: 172, remaining: 8, fillRate: 96, fillColor: '#ef4444', status: 'open', statusLabel: 'Đang mở' },
-  { id: 3, schoolCode: 'THPT-003', schoolName: 'THPT Chuyên Hà Nội', exam: 'Kỳ thi chính', level: 'Cấp 3 (THPT)', allocated: 220, registered: 156, remaining: 64, fillRate: 71, fillColor: '#3b82f6', status: 'open', statusLabel: 'Đang mở' },
-  { id: 4, schoolCode: 'THCS-001', schoolName: 'THCS Lê Lợi', exam: 'Kỳ thi chính', level: 'Cấp 2 (THCS)', allocated: 300, registered: 245, remaining: 55, fillRate: 82, fillColor: '#10b981', status: 'open', statusLabel: 'Đang mở' },
-  { id: 5, schoolCode: 'THCS-002', schoolName: 'THCS Trần Hưng Đạo', exam: 'Kỳ thi chính', level: 'Cấp 2 (THCS)', allocated: 280, registered: 198, remaining: 82, fillRate: 71, fillColor: '#3b82f6', status: 'open', statusLabel: 'Đang mở' },
-  { id: 6, schoolCode: 'THPT-004', schoolName: 'THPT Nguyễn Huệ', exam: 'Kỳ thi chính', level: 'Cấp 3 (THPT)', allocated: 250, registered: 250, remaining: 0, fillRate: 100, fillColor: '#ef4444', status: 'full', statusLabel: 'Đã đầy' },
-  { id: 7, schoolCode: 'THPT-001', schoolName: 'THPT Chuyên Phan Bội Châu', exam: 'Kỳ thi bổ sung', level: 'Cấp 3 (THPT)', allocated: 30, registered: 12, remaining: 18, fillRate: 40, fillColor: '#3b82f6', status: 'open', statusLabel: 'Đang mở' },
-  { id: 8, schoolCode: 'THCS-001', schoolName: 'THCS Lê Lợi', exam: 'Kỳ thi bổ sung', level: 'Cấp 2 (THCS)', allocated: 50, registered: 8, remaining: 42, fillRate: 16, fillColor: '#3b82f6', status: 'open', statusLabel: 'Đang mở' },
-])
+const mapQuota = (quota: ProvinceAdminQuota): Quota => {
+  const fillRate = quota.allocated_seats > 0
+    ? Math.min(100, Math.round(quota.used_seats / quota.allocated_seats * 100))
+    : 0
+  const status = fillRate >= 100 ? 'full' : 'open'
+  return {
+    id: quota.id, examId: quota.exam_id, schoolId: quota.school_id,
+    schoolCode: quota.school_code, schoolName: quota.school_name, exam: quota.exam_name,
+    level: quota.school_type, allocated: quota.allocated_seats, registered: quota.used_seats,
+    remaining: Math.max(0, quota.allocated_seats - quota.used_seats), fillRate,
+    fillColor: fillRate >= 90 ? '#ef4444' : fillRate >= 70 ? '#f59e0b' : '#3b82f6',
+    status, statusLabel: status === 'full' ? 'Đã đủ chỉ tiêu' : 'Còn chỉ tiêu',
+  }
+}
 
 const searchQuery = ref('')
 const examFilter = ref('')
@@ -183,23 +183,32 @@ const filteredQuotas = computed(() => {
   return quotas.value.filter(q => {
     const matchesSearch = q.schoolName.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
                          q.schoolCode.toLowerCase().includes(searchQuery.value.toLowerCase())
-    const matchesExam = !examFilter.value || q.exam.includes(examFilter.value === 'main' ? 'chính' : examFilter.value === 'supplement' ? 'bổ sung' : 'Xét tuyển')
-    const matchesSchool = !schoolFilter.value || q.schoolName === schools.value.find(s => s.id === Number(schoolFilter.value))?.name
+    const matchesExam = !examFilter.value || q.examId === examFilter.value
+    const matchesSchool = !schoolFilter.value || q.schoolId === schoolFilter.value
     return matchesSearch && matchesExam && matchesSchool
   })
 })
 
-const totalPages = computed(() => Math.ceil(filteredQuotas.value.length / pageSize))
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredQuotas.value.length / pageSize)))
 
 const totalQuota = computed(() => quotas.value.reduce((sum, q) => sum + q.allocated, 0))
 const allocatedQuota = computed(() => quotas.value.reduce((sum, q) => sum + q.registered, 0))
 const remainingQuota = computed(() => quotas.value.reduce((sum, q) => sum + q.remaining, 0))
 const schoolsWithQuota = computed(() => new Set(quotas.value.map(q => q.schoolCode)).size)
 
-const openImportModal = () => alert('Mở modal nhập Excel')
-const openCreateModal = () => alert('Mở modal thêm chỉ tiêu')
-const editQuota = (quota: Quota) => alert(`Chỉnh sửa chỉ tiêu: ${quota.schoolName} - ${quota.exam}`)
-const viewHistory = (quota: Quota) => alert(`Lịch sử thay đổi: ${quota.schoolName}`)
+onMounted(async () => {
+  try {
+    quotas.value = (await provinceAdminApi.listQuotas()).map(mapQuota)
+    schools.value = [...new Map(quotas.value.map(quota => [quota.schoolId, { id: quota.schoolId, name: quota.schoolName }])).values()]
+  } catch {
+    toast.error('Không thể tải chỉ tiêu tuyển sinh', 'Vui lòng thử lại sau.')
+  }
+})
+
+const openImportModal = () => toast.info('Chưa hỗ trợ nhập Excel', 'API nhập chỉ tiêu chưa được cung cấp.')
+const openCreateModal = () => toast.info('Chưa hỗ trợ tạo chỉ tiêu', 'API cập nhật chỉ tiêu chưa được cung cấp.')
+const editQuota = (quota: Quota) => toast.info('Chưa hỗ trợ chỉnh sửa chỉ tiêu', `${quota.schoolName} · ${quota.exam}`)
+const viewHistory = (quota: Quota) => toast.info('Chưa có lịch sử chỉ tiêu', quota.schoolName)
 </script>
 
 <style scoped>

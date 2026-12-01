@@ -80,6 +80,7 @@ func migrationTargets(centralURL, provinceURL string) []migrationTarget {
 	return []migrationTarget{
 		{file: "01_create_core_schema.sql", database: "central", url: centralURL},
 		{file: "02_create_province_schema.sql", database: "province", url: provinceURL},
+		{file: "03_add_school_contact_email.sql", database: "province", url: provinceURL},
 	}
 }
 

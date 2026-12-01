@@ -175,7 +175,8 @@ The database schema is managed in the `../../database/postgresql/` directory:
 Run these commands from `Backend/go` so their relative SQL-file paths resolve
 correctly. `tools/seeder` loads `.env` from the current directory. Its `migrate`
 command requires both database URLs and applies `01_create_core_schema.sql` to
-`DATABASE_URL` and `02_create_province_schema.sql` to `PROVINCE_DATABASE_URL`.
+`DATABASE_URL`, then applies `02_create_province_schema.sql` and
+`03_add_school_contact_email.sql` to `PROVINCE_DATABASE_URL`.
 Database helper commands load `.env` and use `DATABASE_URL` for central
 operations; province migration/seed helpers use `PROVINCE_DATABASE_URL`.
 
@@ -214,6 +215,33 @@ The system supports the following roles:
 | teacher | province | Manages assigned class and student workflows |
 | parent | province | Manages linked student records |
 | student | province | Views and manages own admission records |
+
+School admin endpoints are available under `/api/v1/school-admin`. Requests require
+the `school_admin` role and an active school assignment in the province database;
+the school ID is resolved from the authenticated account, not supplied by clients.
+
+District admin read endpoints are available under `/api/v1/district-admin` for
+the dashboard, schools, exams, applications, assigned management accounts, and
+reports. Requests require the `district_admin` role and an active district
+assignment in the province database; the district ID is resolved from the
+authenticated account.
+
+Province admin read endpoints are available under `/api/v1/province-admin`:
+`/dashboard`, `/units`, `/schools`, `/exams`, `/applications`, `/quotas`,
+`/accounts`, and `/reports`. Each request requires the `province_admin` role and
+an active province assignment in the province database.
+
+Department admin read endpoints are available under `/api/v1/department-admin`:
+`/dashboard`, `/schools`, `/applications`, `/quotas`, `/inspections`,
+`/accounts`, and `/reports`. Each request requires the `department_admin` role;
+the department ID is resolved from the account's active assignment. As the
+current schema links departments to quotas but not directly to schools, related
+schools and applications are derived from matching department/exam/program
+quota records. These management endpoints are currently read-only.
+
+Student and parent screens use the authenticated student/guardian endpoints
+under `/api/v1/students` and `/api/v1/parents`; parent child IDs are validated
+against the authenticated parent's linked children.
 
 ## Environment Variables
 

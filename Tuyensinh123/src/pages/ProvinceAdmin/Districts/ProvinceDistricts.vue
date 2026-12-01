@@ -49,7 +49,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="unit in filteredUnits" :key="unit.id">
+              <tr v-for="unit in paginatedUnits" :key="unit.id">
                 <td><code>{{ unit.code }}</code></td>
                 <td>{{ unit.name }}</td>
                 <td><span class="type-badge" :class="unit.type">{{ unit.typeLabel }}</span></td>
@@ -85,10 +85,13 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { onMounted } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
+import { provinceAdminApi, type AdminUnit } from '@/services/api'
+import { useToast } from '@/composables/useToast'
 
 interface Unit {
-  id: number
+  id: string
   code: string
   name: string
   type: 'department' | 'district'
@@ -100,13 +103,21 @@ interface Unit {
   createdAt: string
 }
 
-const units = ref<Unit[]>([
-  { id: 1, code: 'PGD-001', name: 'Phòng GD&ĐT Quận 1', type: 'department', typeLabel: 'Phòng GD&ĐT', schoolCount: 12, studentCount: 15420, status: 'active', statusLabel: 'Hoạt động', createdAt: '15/01/2024' },
-  { id: 2, code: 'PGD-002', name: 'Phòng GD&ĐT Quận 2', type: 'department', typeLabel: 'Phòng GD&ĐT', schoolCount: 8, studentCount: 9870, status: 'active', statusLabel: 'Hoạt động', createdAt: '15/01/2024' },
-  { id: 3, code: 'HUY-001', name: 'Huyện Gia Lâm', type: 'district', typeLabel: 'Huyện', schoolCount: 15, studentCount: 18900, status: 'active', statusLabel: 'Hoạt động', createdAt: '10/02/2024' },
-  { id: 4, code: 'HUY-002', name: 'Huyện Đông Anh', type: 'district', typeLabel: 'Huyện', schoolCount: 10, studentCount: 12300, status: 'active', statusLabel: 'Hoạt động', createdAt: '10/02/2024' },
-  { id: 5, code: 'PGD-003', name: 'Phòng GD&ĐT Quận 3', type: 'department', typeLabel: 'Phòng GD&ĐT', schoolCount: 6, studentCount: 7200, status: 'inactive', statusLabel: 'Ngừng hoạt động', createdAt: '01/03/2024' },
-])
+const toast = useToast()
+const units = ref<Unit[]>([])
+
+const mapUnit = (unit: AdminUnit): Unit => ({
+  id: unit.id,
+  code: unit.code,
+  name: unit.name,
+  type: unit.type,
+  typeLabel: unit.type === 'department' ? 'Phòng GD&ĐT' : 'Huyện',
+  schoolCount: unit.school_count,
+  studentCount: unit.student_count,
+  status: unit.is_active ? 'active' : 'inactive',
+  statusLabel: unit.is_active ? 'Hoạt động' : 'Ngừng hoạt động',
+  createdAt: new Date(unit.created_at).toLocaleDateString('vi-VN'),
+})
 
 const searchQuery = ref('')
 const typeFilter = ref('')
@@ -124,30 +135,34 @@ const filteredUnits = computed(() => {
   })
 })
 
-const totalPages = computed(() => Math.ceil(filteredUnits.value.length / pageSize))
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredUnits.value.length / pageSize)))
 
 const paginatedUnits = computed(() => {
   const start = (currentPage.value - 1) * pageSize
   return filteredUnits.value.slice(start, start + pageSize)
 })
 
-const openCreateModal = () => {
-  alert('Mở modal tạo mới phòng/huyện')
-}
+onMounted(async () => {
+  try {
+    units.value = (await provinceAdminApi.listUnits()).map(mapUnit)
+  } catch {
+    toast.error('Không thể tải danh sách Huyện/Phòng', 'Vui lòng thử lại sau.')
+  }
+})
 
 const editUnit = (unit: Unit) => {
-  alert(`Chỉnh sửa: ${unit.name}`)
+  toast.info('Chưa hỗ trợ chỉnh sửa đơn vị', unit.name)
 }
 
 const viewSchools = (unit: Unit) => {
-  alert(`Xem trường của: ${unit.name}`)
+  toast.info(unit.name, `${unit.schoolCount} trường · ${unit.studentCount.toLocaleString()} học sinh`)
 }
 
 const deleteUnit = (unit: Unit) => {
-  if (confirm(`Xóa ${unit.name}?`)) {
-    units.value = units.value.filter(u => u.id !== unit.id)
-  }
+  toast.info('Chưa hỗ trợ xóa đơn vị', unit.name)
 }
+
+const openCreateModal = () => toast.info('Chưa hỗ trợ thêm đơn vị', 'API quản lý Huyện/Phòng chưa được cung cấp.')
 </script>
 
 <style scoped>
