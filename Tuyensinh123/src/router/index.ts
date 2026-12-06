@@ -17,8 +17,14 @@ import ProvinceSchools from '@/pages/ProvinceAdmin/Schools/ProvinceSchools.vue'
 import ProvinceQuotas from '@/pages/ProvinceAdmin/Quotas/ProvinceQuotas.vue'
 
 // SchoolAdmin pages
-import SchoolAdminDashboard from '@/pages/SchoolAdmin/Dashboard/SchoolAdminDashboard.vue'
+import SchoolDashboard from '@/pages/SchoolAdmin/Dashboard/Dashboard.vue'
 import SchoolApplications from '@/pages/SchoolAdmin/Applications/SchoolApplications.vue'
+import SchoolQuotas from '@/pages/SchoolAdmin/Quotas/Quotas.vue'
+import SchoolClasses from '@/pages/SchoolAdmin/Classes/Classes.vue'
+import SchoolEntranceExams from '@/pages/SchoolAdmin/EntranceExams/EntranceExams.vue'
+import SchoolAnnouncements from '@/pages/SchoolAdmin/Announcements/Announcements.vue'
+import SchoolReports from '@/pages/SchoolAdmin/Reports/Reports.vue'
+import SchoolSettings from '@/pages/SchoolAdmin/Settings/Settings.vue'
 
 // DepartmentAdmin pages
 import DepartmentAdminDashboard from '@/pages/DepartmentAdmin/Dashboard/DepartmentAdminDashboard.vue'
@@ -164,7 +170,7 @@ const router = createRouter({
     {
       path: '/school-admin/dashboard',
       name: 'school-admin-dashboard',
-      component: SchoolAdminDashboard,
+      component: SchoolDashboard,
       meta: { title: 'Tổng quan trường', description: 'Theo dõi tình hình tuyển sinh trường.' }
     },
     {
@@ -176,37 +182,37 @@ const router = createRouter({
     {
       path: '/school-admin/quotas',
       name: 'school-admin-quotas',
-      component: SchoolAdminDashboard,
+      component: SchoolQuotas,
       meta: { title: 'Chỉ tiêu tuyển sinh', description: 'Quản lý chỉ tiêu tuyển sinh của trường.' }
     },
     {
       path: '/school-admin/classes',
       name: 'school-admin-classes',
-      component: SchoolAdminDashboard,
+      component: SchoolClasses,
       meta: { title: 'Phân lớp', description: 'Phân lớp cho học sinh trúng tuyển.' }
     },
     {
       path: '/school-admin/entrance-exams',
       name: 'school-admin-entrance-exams',
-      component: SchoolAdminDashboard,
+      component: SchoolEntranceExams,
       meta: { title: 'Kỳ thi nhập học', description: 'Quản lý kỳ thi nhập học của trường.' }
     },
     {
       path: '/school-admin/announcements',
       name: 'school-admin-announcements',
-      component: SchoolAdminDashboard,
+      component: SchoolAnnouncements,
       meta: { title: 'Thông báo nhập học', description: 'Quản lý thông báo nhập học.' }
     },
     {
       path: '/school-admin/reports',
       name: 'school-admin-reports',
-      component: SchoolAdminDashboard,
+      component: SchoolReports,
       meta: { title: 'Báo cáo trường', description: 'Báo cáo tuyển sinh của trường.' }
     },
     {
       path: '/school-admin/settings',
       name: 'school-admin-settings',
-      component: SchoolAdminDashboard,
+      component: SchoolSettings,
       meta: { title: 'Cài đặt trường', description: 'Cấu hình thông tin trường.' }
     },
     // DepartmentAdmin routes

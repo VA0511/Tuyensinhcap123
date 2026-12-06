@@ -26,7 +26,6 @@
             <p class="stat-value">{{ departmentStats.schools }}</p>
             <p class="stat-label">Trường quản lý</p>
           </div>
-          <span class="stat-trend neutral">{{ departmentStats.name || 'Đơn vị được phân công' }}</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #10b981, #059669);">
@@ -36,7 +35,6 @@
             <p class="stat-value">{{ departmentStats.applications.toLocaleString() }}</p>
             <p class="stat-label">Hồ sơ trong quản lý</p>
           </div>
-          <span class="stat-trend neutral">{{ departmentStats.pending }} hồ sơ đang xử lý</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #f59e0b, #f97316);">
@@ -46,7 +44,6 @@
             <p class="stat-value">{{ departmentStats.used_quota.toLocaleString() }} / {{ departmentStats.total_quota.toLocaleString() }}</p>
             <p class="stat-label">Chỉ tiêu đã phân bổ</p>
           </div>
-          <span class="stat-trend neutral">Chỉ tiêu đã sử dụng / được giao</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #ef4444, #dc2626);">
@@ -56,7 +53,6 @@
             <p class="stat-value">{{ departmentStats.inspections }}</p>
             <p class="stat-label">Hồ sơ cần kiểm tra</p>
           </div>
-          <span class="stat-trend neutral">Biên bản kiểm tra trong phạm vi chỉ tiêu</span>
         </div>
       </section>
 
@@ -811,7 +807,9 @@ h2 {
   font-weight: 600;
   padding: 4px 8px;
   border-radius: 999px;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .stat-trend.positive {
@@ -1026,7 +1024,7 @@ h2 {
 
 .btn-icon:hover {
   background: #f97316;
-  color: #fff.
+  color: #fff;
 }
 
 @media (max-width: 1200px) {
@@ -1035,26 +1033,26 @@ h2 {
   }
 
   .charts-section {
-    grid-template-columns: 1fr.
+    grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 768px) {
   .department-admin-layout {
-    display: block.
+    display: block;
   }
 
   .department-admin-main {
-    padding: 28px 18px.
+    padding: 28px 18px;
   }
 
   .page-header {
-    display: block.
+    display: block;
   }
 
   .admin-status {
     display: inline-block;
-    margin-top: 18px.
+    margin-top: 18px;
   }
 
   .welcome-panel {

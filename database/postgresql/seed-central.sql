@@ -14,7 +14,10 @@ VALUES
     ('teacher', 'Teacher', 'province', 'Manages assigned class and student workflows'),
     ('parent', 'Parent or guardian', 'province', 'Manages linked student records'),
     ('student', 'Student', 'province', 'Views and manages own admission records')
-ON CONFLICT (role_code) DO NOTHING;
+ON CONFLICT (role_code) DO UPDATE SET
+    role_name = EXCLUDED.role_name,
+    scope = EXCLUDED.scope,
+    description = EXCLUDED.description;
 
 INSERT INTO core.permissions (permission_code, permission_name, description)
 VALUES
@@ -38,7 +41,9 @@ VALUES
     ('report.view', 'View reports', 'View reports within the user''s scope'),
     ('notification.read.own', 'View own notifications', 'View notifications linked to the user'),
     ('settings.manage', 'Manage settings', 'Manage province-level system settings')
-ON CONFLICT (permission_code) DO NOTHING;
+ON CONFLICT (permission_code) DO UPDATE SET
+    permission_name = EXCLUDED.permission_name,
+    description = EXCLUDED.description;
 
 INSERT INTO core.role_permissions (role_code, permission_code)
 SELECT assignments.role_code, assignments.permission_code
@@ -108,25 +113,46 @@ ON CONFLICT (role_code, permission_code) DO NOTHING;
 
 INSERT INTO core.provinces (province_code, province_name, is_active)
 VALUES ('HN', 'Hà Nội (dữ liệu mẫu)', TRUE)
-ON CONFLICT (province_code) DO NOTHING;
+ON CONFLICT (province_code) DO UPDATE SET
+    province_name = EXCLUDED.province_name,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
 
 INSERT INTO core.province_databases (
     province_code, database_name, connection_secret_ref, status, schema_version
 )
-VALUES ('HN', 'Hanoi_testdb', 'local-profile:Hanoi_testdb', 'active', 2)
-ON CONFLICT DO NOTHING;
+VALUES ('HN', 'Hanoi_testdb', 'local-profile:Hanoi_testdb', 'active', 3)
+ON CONFLICT (province_code) DO UPDATE SET
+    database_name = EXCLUDED.database_name,
+    connection_secret_ref = EXCLUDED.connection_secret_ref,
+    status = EXCLUDED.status,
+    schema_version = EXCLUDED.schema_version,
+    updated_at = NOW();
+
+UPDATE core.academic_years
+SET is_current = FALSE, updated_at = NOW()
+WHERE year_code <> '2026-2027' AND is_current = TRUE;
 
 INSERT INTO core.academic_years (
     year_code, display_name, starts_on, ends_on, is_current
 )
 VALUES ('2026-2027', 'Năm học 2026-2027', DATE '2026-09-01', DATE '2027-08-31', TRUE)
-ON CONFLICT (year_code) DO NOTHING;
+ON CONFLICT (year_code) DO UPDATE SET
+    display_name = EXCLUDED.display_name,
+    starts_on = EXCLUDED.starts_on,
+    ends_on = EXCLUDED.ends_on,
+    is_current = EXCLUDED.is_current,
+    updated_at = NOW();
 
 INSERT INTO core.province_year_routes (
     province_code, year_code, node_code, database_name, is_active
 )
 VALUES ('HN', '2026-2027', 'NODE_HN_2026_2027', 'Hanoi_testdb', TRUE)
-ON CONFLICT (province_code, year_code) DO NOTHING;
+ON CONFLICT (province_code, year_code) DO UPDATE SET
+    node_code = EXCLUDED.node_code,
+    database_name = EXCLUDED.database_name,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
 
 INSERT INTO core.grade_levels (grade_level, grade_name, education_stage)
 VALUES
@@ -136,7 +162,9 @@ VALUES
     (7, 'Lớp 7', 'lower_secondary'), (8, 'Lớp 8', 'lower_secondary'),
     (9, 'Lớp 9', 'lower_secondary'), (10, 'Lớp 10', 'upper_secondary'),
     (11, 'Lớp 11', 'upper_secondary'), (12, 'Lớp 12', 'upper_secondary')
-ON CONFLICT (grade_level) DO NOTHING;
+ON CONFLICT (grade_level) DO UPDATE SET
+    grade_name = EXCLUDED.grade_name,
+    education_stage = EXCLUDED.education_stage;
 
 INSERT INTO core.organizations (
     id, province_code, organization_code, organization_type, organization_name, parent_id
@@ -145,7 +173,12 @@ VALUES (
     '10000000-0000-4000-8000-000000000001',
     'HN', 'HN-EDU', 'province_department', 'Sở Giáo dục và Đào tạo Hà Nội (mẫu)', NULL
 )
-ON CONFLICT (province_code, organization_code) DO NOTHING;
+ON CONFLICT (province_code, organization_code) DO UPDATE SET
+    organization_type = EXCLUDED.organization_type,
+    organization_name = EXCLUDED.organization_name,
+    parent_id = EXCLUDED.parent_id,
+    is_active = TRUE,
+    updated_at = NOW();
 
 INSERT INTO core.organizations (
     id, province_code, organization_code, organization_type, organization_name, parent_id
@@ -155,7 +188,12 @@ VALUES (
     'HN', 'HN-BA-DINH', 'district', 'Quận Ba Đình (mẫu)',
     '10000000-0000-4000-8000-000000000001'
 )
-ON CONFLICT (province_code, organization_code) DO NOTHING;
+ON CONFLICT (province_code, organization_code) DO UPDATE SET
+    organization_type = EXCLUDED.organization_type,
+    organization_name = EXCLUDED.organization_name,
+    parent_id = EXCLUDED.parent_id,
+    is_active = TRUE,
+    updated_at = NOW();
 
 INSERT INTO core.organizations (
     id, province_code, organization_code, organization_type, organization_name, parent_id
@@ -171,7 +209,12 @@ VALUES
         'HN', 'HN-SCH-002', 'school', 'Trường THPT Ba Đình (mẫu)',
         '10000000-0000-4000-8000-000000000002'
     )
-ON CONFLICT (province_code, organization_code) DO NOTHING;
+ON CONFLICT (province_code, organization_code) DO UPDATE SET
+    organization_type = EXCLUDED.organization_type,
+    organization_name = EXCLUDED.organization_name,
+    parent_id = EXCLUDED.parent_id,
+    is_active = TRUE,
+    updated_at = NOW();
 
 -- These accounts intentionally have no usable password and are disabled.
 INSERT INTO core.accounts (
@@ -194,7 +237,13 @@ VALUES
      'parent@example.invalid', '!seed-only-no-login!', 'Parent (seed)', 'disabled'),
     ('20000000-0000-4000-8000-000000000008', 'seed_student',
      'student@example.invalid', '!seed-only-no-login!', 'Student (seed)', 'disabled')
-ON CONFLICT DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    username = EXCLUDED.username,
+    email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    display_name = EXCLUDED.display_name,
+    status = EXCLUDED.status,
+    updated_at = NOW();
 
 -- Test accounts with known passwords for development/login testing.
 -- Password for all test accounts below: "password123"
@@ -221,7 +270,13 @@ VALUES
      'test-district-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test District Admin', 'active'),
     ('30000000-0000-4000-8000-000000000008', 'test_department_admin',
      'test-department-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Department Admin', 'active')
-ON CONFLICT DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+    username = EXCLUDED.username,
+    email = EXCLUDED.email,
+    password_hash = EXCLUDED.password_hash,
+    display_name = EXCLUDED.display_name,
+    status = EXCLUDED.status,
+    updated_at = NOW();
 
 INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
 VALUES
@@ -248,7 +303,7 @@ INSERT INTO core.province_metrics (
     province_code, metric_date, metric_code, dimension_key, metric_value
 )
 VALUES
-    ('HN', DATE '2026-11-25', 'seed.student_count', '', 2),
+    ('HN', DATE '2026-11-25', 'seed.student_count', '', 3),
     ('HN', DATE '2026-11-25', 'seed.application_count', '', 2)
 ON CONFLICT (province_code, metric_date, metric_code, dimension_key)
 DO UPDATE SET metric_value = EXCLUDED.metric_value, updated_at = NOW();

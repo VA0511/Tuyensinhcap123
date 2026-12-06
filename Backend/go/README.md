@@ -188,18 +188,21 @@ operations; province migration/seed helpers use `PROVINCE_DATABASE_URL`.
 | `go run ./tools/test-hash <bcrypt-hash>` | Verify `PASSWORD` against a supplied bcrypt hash |
 | `go run ./tools/run-central-seed` | Execute `seed-central.sql` against `DATABASE_URL` |
 | `go run ./tools/run-province-migration` | Execute the province schema migration against `PROVINCE_DATABASE_URL` |
-| `go run ./tools/run-province-seed` | Execute the Hanoi province seed against `DATABASE_URL` |
+| `go run ./tools/run-province-seed` | Execute the Hanoi province seed against `PROVINCE_DATABASE_URL` |
 | `go run ./tools/reset-test-accounts -confirm` | Delete the seeded test accounts, then re-run the central seed |
 | `go run ./tools/seeder migrate` | Apply central and province migrations to their configured databases |
+| `go run ./tools/seeder seed` | Run the central and Hanoi province seeds against their configured databases |
+| `go run ./tools/seeder reset` | Run migrations and both seeds against their configured databases |
 
 `reset-test-accounts` is destructive and should only be used with a disposable
 development database. The `-confirm` flag is required. Hash utilities do not
 contain a built-in password; supply sensitive values through the environment
 and avoid sharing their output.
 
-The legacy `tools/seeder seed` and `reset` commands only support a shared
-single-database setup; they refuse to run when separate central and province
-URLs are configured. Do not use those commands for split database deployments.
+Run `tools/seeder seed` only after both databases have their schemas. It seeds
+`seed-central.sql` into `DATABASE_URL` and `seed-province-hanoi.sql` into
+`PROVINCE_DATABASE_URL`; `reset` applies the matching migrations first. Each
+seed runs as a single transaction and the command stops on any SQL error.
 
 ## Roles & Permissions
 
@@ -248,7 +251,7 @@ against the authenticated parent's linked children.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | DATABASE_URL | PostgreSQL connection string for the central database | Configured in `.env` or process environment |
-| PROVINCE_DATABASE_URL | Province database connection string for student data and province migrations; optional for the API, required by `seeder migrate` | unset |
+| PROVINCE_DATABASE_URL | Province database connection string for student data, province migrations, and province seeds; optional for the API, required by `seeder migrate`, `seed`, and `reset` | unset |
 | PORT | Server port | `8080` |
 | JWT_SECRET | JWT signing secret | Required |
 | JWT_EXPIRY | JWT token expiry | `24h` |

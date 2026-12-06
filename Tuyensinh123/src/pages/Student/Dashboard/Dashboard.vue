@@ -5,7 +5,6 @@ import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
-import Avatar from '@/components/ui/Avatar.vue'
 import Table from '@/components/ui/Table.vue'
 import Alert from '@/components/ui/Alert.vue'
 import { DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, GraduationCapIcon, XIcon, UserIcon } from '@/components/ui/icons'
@@ -169,9 +168,6 @@ const quickActions = [
       <section class="dashboard__hero" aria-labelledby="hero-title">
         <Card variant="elevated" padding="lg" class="dashboard__welcome-card">
           <div class="dashboard__welcome-content">
-            <div class="dashboard__welcome-avatar">
-              <Avatar :src="studentProfile.avatar" :name="studentProfile.name" size="2xl" shape="circle" />
-            </div>
             <div class="dashboard__welcome-text">
               <Badge variant="brand" size="sm" class="dashboard__welcome-badge">
                 <GraduationCapIcon class="icon" style="width: 12px; height: 12px;" aria-hidden="true" />
@@ -388,8 +384,6 @@ const quickActions = [
   position: relative;
   z-index: 1;
 }
-
-.dashboard__welcome-avatar { align-self: flex-start; }
 
 .dashboard__welcome-badge { margin-bottom: var(--space-2); }
 

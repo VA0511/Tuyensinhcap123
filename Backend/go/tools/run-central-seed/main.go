@@ -5,8 +5,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tuyensinhcap123/backend/tools/internal/config"
+	"github.com/tuyensinhcap123/backend/tools/internal/seedutil"
 )
 
 func main() {
@@ -18,23 +18,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		log.Fatal("Unable to connect to the central database")
-	}
-	defer pool.Close()
-
-	// Read and execute the central seed as a whole
 	content, err := os.ReadFile("../../database/postgresql/seed-central.sql")
 	if err != nil {
 		log.Fatal("Unable to read central seed file")
 	}
 
 	log.Println("Running central seed...")
-	_, err = pool.Exec(ctx, string(content))
-	if err != nil {
-		log.Fatal("Unable to execute central seed")
+	if err := seedutil.Execute(context.Background(), dbURL, string(content)); err != nil {
+		log.Fatalf("Unable to execute central seed: %v", err)
 	}
 
 	log.Println("Central seed completed successfully")

@@ -1,0 +1,29 @@
+.school-dashboard__hero { margin-bottom: var(--space-6); }
+.school-dashboard__welcome-card { position: relative; overflow: hidden; }
+.school-dashboard__welcome-content { position: relative; z-index: 1; max-width: 680px; }
+.school-dashboard__badge { margin-bottom: var(--space-3); }
+.school-dashboard__welcome-title { margin: 0 0 var(--space-2); font-size: 28px; line-height: 1.25; }
+.school-dashboard__welcome-description { margin: 0; color: var(--color-text-secondary); }
+.school-dashboard__actions { display: flex; gap: var(--space-3); margin-top: var(--space-5); }
+.school-dashboard__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--color-border-primary); }
+.school-dashboard__stat { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border-primary); border-radius: var(--radius-xl); }
+.school-dashboard__stat-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-lg); }
+.school-dashboard__stat-value { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-bold); }
+.school-dashboard__stat-label { margin: 2px 0 0; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.school-dashboard__grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr); gap: var(--space-6); }
+.school-dashboard__section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
+.school-dashboard__section-title { margin: 0; font-size: var(--text-lg); }
+.school-dashboard__applications { padding: var(--space-2); }
+.school-dashboard__application { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-lg); }
+.school-dashboard__application h3 { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-sm); }
+.school-dashboard__application p { margin: 0; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.school-dashboard__status-list { display: flex; flex-direction: column; gap: var(--space-5); }
+.school-dashboard__status > div:first-child { display: flex; justify-content: space-between; margin-bottom: var(--space-2); }
+.school-dashboard__status-track { height: 8px; border-radius: var(--radius-full); background: var(--color-neutral-100); overflow: hidden; }
+.school-dashboard__status-fill--warning, .school-dashboard__status-fill--success, .school-dashboard__status-fill--info, .school-dashboard__status-fill--error { display: block; height: 100%; }
+.school-dashboard__status-fill--warning { background: var(--color-warning-500); }
+.school-dashboard__status-fill--success { background: var(--color-success-500); }
+.school-dashboard__status-fill--info { background: var(--color-info-500); }
+.school-dashboard__status-fill--error { background: var(--color-error-500); }
+@media (max-width: 1024px) { .school-dashboard__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .school-dashboard__grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .school-dashboard__stats { grid-template-columns: 1fr; } .school-dashboard__actions { flex-direction: column; } }

@@ -1,25 +1,25 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useAuthStore } from '@/composables/useAuth'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Card from '@/components/ui/Card.vue'
 import { useToast } from '@/composables/useToast'
-import { CheckIcon, ShieldCheckIcon, ChartBarIcon, GlobeAltIcon, AcademicCapIcon } from '@/components/ui/icons'
+import { CheckIcon, ShieldCheckIcon, ChartBarIcon, AcademicCapIcon } from '@/components/ui/icons'
 
 const authStore = useAuthStore()
 const { error: showError, success: showSuccess } = useToast()
 
 const username = ref('')
 const password = ref('')
+const rememberLogin = ref(true)
 const error = ref('')
 const loading = computed(() => authStore.loading)
 
 const features = [
-  { icon: 'ShieldCheckIcon', title: 'An toàn & Bảo mật', desc: 'Dữ liệu được mã hóa end-to-end, tuân thủ tiêu chuẩn bảo mật quốc gia' },
-  { icon: 'ChartBarIcon', title: 'Quản lý minh bạch', desc: 'Theo dõi quy trình tuyển sinh công khai, minh bạch từng bước' },
-  { icon: 'GlobeAltIcon', title: 'Toàn quốc gia', desc: 'Hệ thống thống nhất cho 63 tỉnh/thành phố trên toàn quốc' },
-  { icon: 'AcademicCapIcon', title: 'Thân thiện học sinh', desc: 'Giao diện trực quan, dễ sử dụng cho học sinh và phụ huynh' }
+  { icon: ShieldCheckIcon, title: 'Bảo mật tài khoản', desc: 'Quyền truy cập theo vai trò' },
+  { icon: ChartBarIcon, title: 'Theo dõi minh bạch', desc: 'Cập nhật trạng thái từng bước' },
+  { icon: AcademicCapIcon, title: 'Dễ dàng sử dụng', desc: 'Thiết kế cho học sinh và phụ huynh' }
 ]
 
 const handleLogin = async () => {
@@ -39,694 +39,729 @@ const handleLogin = async () => {
     showError('Đăng nhập thất bại', error.value)
   }
 }
-
-const handleKeyDown = (event: KeyboardEvent) => {
-  if (event.key === 'Enter' && !loading.value) handleLogin()
-}
 </script>
 
 <template>
-  <div class="login-page">
-    <!-- Background decorative elements -->
-    <div class="login-page__bg" aria-hidden="true">
-      <div class="login-page__orb login-page__orb--1" />
-      <div class="login-page__orb login-page__orb--2" />
-      <div class="login-page__orb login-page__orb--3" />
-      <div class="login-page__grid" />
-    </div>
+  <main class="login-page">
+    <section class="login-shell" aria-label="Đăng nhập Tuyensinh123">
+      <aside class="login-brand" aria-labelledby="brand-title">
+        <div class="login-brand__top">
+          <a class="login-brand__mark" href="/" aria-label="Tuyensinh123 - Trang chủ">
+            <span class="login-brand__mark-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M3 9.5 12 4l9 5.5-9 5.5-9-5.5Z" />
+                <path d="M7 12v4.5c3.2 2.2 6.8 2.2 10 0V12" />
+              </svg>
+            </span>
+            <span>Tuyensinh123</span>
+          </a>
 
-    <div class="login-page__container">
-      <!-- Main Content Wrapper - Centers both sides as a unit -->
-      <main class="login-page__main">
-        <!-- Two-column Layout: Left Brand + Right Login -->
-        <div class="login-page__split">
-
-          <!-- LEFT SIDE: Brand Card + System Description -->
-          <aside class="login-page__brand-side" aria-labelledby="brand-title">
-            <!-- Brand Card -->
-            <Card variant="elevated" padding="none" class="login-page__brand-card">
-              <div class="login-page__brand-content">
-                <div class="login-page__logo" aria-hidden="true">
-                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
-                  </svg>
-                </div>
-                <div class="login-page__brand-text">
-                  <h1 id="brand-title" class="login-page__brand-name">Tuyensinh123</h1>
-                  <p class="login-page__brand-tagline">Hệ thống tuyển sinh thông minh</p>
-                </div>
-              </div>
-            </Card>
-
-            <!-- System Description Card -->
-            <Card variant="elevated" padding="none" class="login-page__features-card">
-              <header class="login-page__features-header">
-                <h2 class="login-page__features-title">Tại sao chọn Tuyensinh123?</h2>
-                <p class="login-page__features-subtitle">Nền tảng tuyển sinh số hóa hàng đầu Việt Nam</p>
-              </header>
-              <ul class="login-page__features-list" role="list">
-                <li v-for="feature in features" :key="feature.title" class="login-page__feature-item">
-                  <div class="login-page__feature-icon" aria-hidden="true">
-                    <component :is="feature.icon" class="icon" />
-                  </div>
-                  <div class="login-page__feature-content">
-                    <h3 class="login-page__feature-title">{{ feature.title }}</h3>
-                    <p class="login-page__feature-desc">{{ feature.desc }}</p>
-                  </div>
-                </li>
-              </ul>
-            </Card>
-          </aside>
-
-          <!-- RIGHT SIDE: Login Box -->
-          <section class="login-page__form-side" aria-labelledby="login-title">
-            <Card variant="elevated" padding="none" class="login-page__login-card">
-              <header class="login-page__form-header">
-                <h2 id="login-title" class="login-page__form-title">Đăng nhập hệ thống</h2>
-                <p class="login-page__form-subtitle">Nhập tên đăng nhập và mật khẩu tài khoản của bạn</p>
-              </header>
-
-              <!-- Error Message -->
-              <div v-if="error" class="login-page__error" role="alert">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <line x1="12" y1="8" x2="12" y2="12"></line>
-                  <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-                <span>{{ error }}</span>
-              </div>
-
-              <!-- Login Form -->
-              <form @submit.prevent="handleLogin" @keydown="handleKeyDown" class="login-page__form" novalidate>
-                <Input
-                  v-model="username"
-                  type="text"
-                  label="Tên đăng nhập"
-                  placeholder="Nhập tên đăng nhập"
-                  :error="error && !username ? 'Vui lòng nhập tên đăng nhập' : undefined"
-                  :disabled="loading"
-                  autocomplete="username"
-                  icon="MailIcon"
-                  required
-                />
-
-                <Input
-                  v-model="password"
-                  type="password"
-                  label="Mật khẩu"
-                  placeholder="Nhập mật khẩu của bạn"
-                  :error="error && username && !password ? 'Vui lòng nhập mật khẩu' : undefined"
-                  :disabled="loading"
-                  autocomplete="current-password"
-                  icon="LockIcon"
-                  required
-                />
-
-                <div class="login-page__form-options">
-                  <label class="login-page__checkbox">
-                    <input type="checkbox" checked />
-                    <span class="login-page__checkbox-box" aria-hidden="true">
-                      <CheckIcon class="icon" style="width: 12px; height: 12px;" />
-                    </span>
-                    <span>Ghi nhớ đăng nhập</span>
-                  </label>
-                  <a href="#" class="login-page__forgot-link">Quên mật khẩu?</a>
-                </div>
-
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  :loading="loading"
-                  class="login-page__submit-btn"
-                >
-                  Đăng nhập
-                  <template #icon-right>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                      <line x1="5" y1="12" x2="19" y2="12"></line>
-                      <polyline points="12 5 19 12 12 19"></polyline>
-                    </svg>
-                  </template>
-                </Button>
-              </form>
-            </Card>
-
-            <!-- Footer Links -->
-            <footer class="login-page__footer">
-              <p>© 2026 Tuyensinh123. Hệ thống tuyển sinh trực tuyến toàn quốc.</p>
-              <div class="login-page__footer-links">
-                <a href="#">Chính sách bảo mật</a>
-                <a href="#">Điều khoản sử dụng</a>
-                <a href="#">Liên hệ hỗ trợ</a>
-              </div>
-            </footer>
-          </section>
-
+          <div class="login-brand__badge">
+            <ShieldCheckIcon class="icon" aria-hidden="true" />
+            Cổng thông tin chính thức
+          </div>
         </div>
-      </main>
-    </div>
-  </div>
+
+        <div class="login-brand__copy">
+          <p class="login-brand__eyebrow">Hệ thống tuyển sinh</p>
+          <h1 id="brand-title">Thông tin tuyển sinh <span>rõ ràng, thuận tiện.</span></h1>
+          <p class="login-brand__description">
+            Theo dõi hồ sơ, tra cứu kết quả và thực hiện các bước tuyển sinh tại một nơi.
+          </p>
+        </div>
+
+        <div class="login-brand__visual" aria-hidden="true">
+          <div class="login-brand__document">
+            <div class="login-brand__document-head">
+              <span>Hồ sơ tuyển sinh</span>
+              <span class="login-brand__status">Đang xử lý</span>
+            </div>
+            <div class="login-brand__document-line login-brand__document-line--long" />
+            <div class="login-brand__document-line" />
+            <div class="login-brand__steps">
+              <span class="is-active">1</span>
+              <span class="is-active">2</span>
+              <span>3</span>
+            </div>
+          </div>
+          <img
+            class="login-brand__hat"
+            src="@/assets/graduation-hat.png"
+            alt=""
+          />
+        </div>
+
+        <ul class="login-brand__features" aria-label="Điểm nổi bật">
+          <li v-for="feature in features" :key="feature.title">
+            <span class="login-brand__feature-icon">
+              <component :is="feature.icon" class="icon" aria-hidden="true" />
+            </span>
+            <span>
+              <strong>{{ feature.title }}</strong>
+              <small>{{ feature.desc }}</small>
+            </span>
+          </li>
+        </ul>
+      </aside>
+
+      <section class="login-form-panel" aria-labelledby="login-title">
+        <Card variant="elevated" padding="lg" class="login-card">
+          <header class="login-card__header">
+            <p class="login-card__eyebrow">Tài khoản của bạn</p>
+            <h2 id="login-title">Đăng nhập</h2>
+            <p>Nhập thông tin tài khoản để tiếp tục.</p>
+          </header>
+
+          <div v-if="error" class="login-error" role="alert">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <span>{{ error }}</span>
+          </div>
+
+          <form class="login-form" novalidate @submit.prevent="handleLogin">
+            <Input
+              v-model="username"
+              type="text"
+              label="Tên đăng nhập"
+              placeholder="Nhập tên đăng nhập"
+              :error="error && !username ? 'Vui lòng nhập tên đăng nhập' : undefined"
+              :disabled="loading"
+              autocomplete="username"
+              icon="MailIcon"
+              required
+            />
+
+            <Input
+              v-model="password"
+              type="password"
+              label="Mật khẩu"
+              placeholder="Nhập mật khẩu"
+              :error="error && username && !password ? 'Vui lòng nhập mật khẩu' : undefined"
+              :disabled="loading"
+              autocomplete="current-password"
+              icon="LockIcon"
+              required
+            />
+
+            <div class="login-form__options">
+              <label class="login-form__remember">
+                <input v-model="rememberLogin" type="checkbox" />
+                <span class="login-form__check" aria-hidden="true">
+                  <CheckIcon class="icon" />
+                </span>
+                <span>Ghi nhớ đăng nhập</span>
+              </label>
+              <a href="/forgot-password" class="login-form__forgot">Quên mật khẩu?</a>
+            </div>
+
+            <Button
+              native-type="submit"
+              variant="primary"
+              size="lg"
+              full-width
+              :loading="loading"
+              class="login-form__submit"
+            >
+              Đăng nhập
+            </Button>
+          </form>
+        </Card>
+
+        <footer class="login-form-panel__footer">
+          <p>© 2026 Tuyensinh123</p>
+          <nav aria-label="Liên kết hỗ trợ">
+            <a href="/privacy">Chính sách bảo mật</a>
+            <a href="/terms">Điều khoản</a>
+            <a href="/support">Hỗ trợ</a>
+          </nav>
+        </footer>
+      </section>
+    </section>
+  </main>
 </template>
 
 <style scoped>
-/* ========================================
-   LOGIN PAGE - Split Layout (Brand Left | Login Right)
-   Bright warm background, glassmorphism cards, static viewport
-   ======================================== */
-
 .login-page {
-  position: relative;
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  font-family: var(--font-text);
-  /* Bright warm educational background */
-  background: linear-gradient(180deg, #fefce8 0%, #fef9e7 35%, #fdf6e3 70%, #fef3c7 100%);
-  overflow: hidden;
-}
-
-/* Background Decorations */
-.login-page__bg {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  overflow: hidden;
-}
-
-.login-page__orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(100px);
-  opacity: 0.22;
-  animation: orb-float 25s ease-in-out infinite;
-}
-
-.login-page__orb--1 {
-  width: 420px;
-  height: 420px;
-  top: -100px;
-  right: -100px;
-  background: linear-gradient(135deg, #fde68a, #fbbf24);
-  animation-delay: 0s;
-}
-
-.login-page__orb--2 {
-  width: 320px;
-  height: 320px;
-  bottom: -60px;
-  left: -100px;
-  background: linear-gradient(135deg, #fcd34d, #f59e0b);
-  animation-delay: -8s;
-}
-
-.login-page__orb--3 {
-  width: 220px;
-  height: 220px;
-  top: 25%;
-  left: 3%;
-  background: linear-gradient(135deg, #fef08a, #fde047);
-  animation-delay: -16s;
-}
-
-@keyframes orb-float {
-  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.18; }
-  25% { transform: translate(30px, -20px) scale(1.05); opacity: 0.25; }
-  50% { transform: translate(-20px, 20px) scale(0.95); opacity: 0.22; }
-  75% { transform: translate(15px, 10px) scale(1.02); opacity: 0.24; }
-}
-
-.login-page__grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(251, 191, 36, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(251, 191, 36, 0.035) 1px, transparent 1px);
-  background-size: 60px 60px;
-  animation: grid-move 40s linear infinite;
-}
-
-@keyframes grid-move {
-  0% { background-position: 0 0; }
-  100% { background-position: 60px 60px; }
-}
-
-/* Container */
-.login-page__container {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  height: 100dvh;
-}
-
-/* Main - Top-aligned with safe padding, centered horizontally */
-.login-page__main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start; /* Prevents top clipping */
-  padding: var(--s-6) var(--s-4) var(--s-4); /* Extra top padding for safety */
-  width: 100%;
-  max-width: 1000px; /* Contains both sides */
-  margin: 0 auto;
-  min-height: 0;
-}
-
-/* Split Layout - Two columns centered as one unit */
-.login-page__split {
+  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s-5);
-  width: 100%;
-  max-width: 960px;
-  align-items: start; /* Top-align so cards align at top */
+  place-items: center;
+  padding: var(--space-6);
+  background:
+    linear-gradient(rgba(217, 119, 6, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(217, 119, 6, 0.035) 1px, transparent 1px),
+    var(--color-neutral-50);
+  background-size: 40px 40px;
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
 }
 
-/* ========================================
-   LEFT SIDE: Brand + Features
-   ======================================== */
-.login-page__brand-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3); /* Reduced gap */
-  height: 100%;
-  min-height: 0;
-}
-
-/* Brand Card - Compact, prominent */
-.login-page__brand-card {
-  background: rgba(255, 255, 255, 0.95) !important;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(251, 191, 36, 0.2) !important;
-  border-radius: var(--r-2xl) !important;
-  padding: var(--s-4) var(--s-5) !important; /* Reduced padding */
-  box-shadow:
-    0 4px 24px rgba(217, 119, 6, 0.08),
-    0 1px 4px rgba(217, 119, 6, 0.05) !important;
-  flex-shrink: 0;
-}
-
-.login-page__brand-content {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3); /* Reduced gap */
-}
-
-.login-page__logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--r-xl);
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: white;
-  box-shadow: 0 8px 24px rgba(217, 119, 6, 0.35);
-  flex-shrink: 0;
-}
-
-.login-page__brand-text { display: flex; flex-direction: column; }
-.login-page__brand-name {
-  margin: 0;
-  font-size: var(--t-h3); /* Reduced from h2 */
-  font-weight: var(--weight-bold);
-  color: #1e293b;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-}
-.login-page__brand-tagline {
-  margin: 0;
-  font-size: var(--t-small); /* Reduced from base */
-  color: #64748b;
-  font-weight: var(--weight-medium);
-}
-
-/* Features Card - Fills remaining space */
-.login-page__features-card {
-  background: rgba(255, 255, 255, 0.9) !important;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(251, 191, 36, 0.18) !important;
-  border-radius: var(--r-2xl) !important;
-  padding: var(--s-4) var(--s-5) !important; /* Reduced padding */
-  box-shadow:
-    0 4px 20px rgba(217, 119, 6, 0.06),
-    0 1px 3px rgba(217, 119, 6, 0.04) !important;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+.login-shell {
+  width: min(1120px, 100%);
+  min-height: 660px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(380px, 0.88fr);
   overflow: hidden;
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-2xl);
+  background: var(--color-neutral-0);
+  box-shadow: var(--shadow-xl);
 }
 
-.login-page__features-header {
-  text-align: center;
-  margin-bottom: var(--s-4); /* Reduced margin */
-  flex-shrink: 0;
-}
-
-.login-page__features-title {
-  margin: 0 0 var(--s-1);
-  font-size: var(--t-base); /* Reduced from h3 */
-  font-weight: var(--weight-bold);
-  color: #1e293b;
-  line-height: 1.3;
-}
-
-.login-page__features-subtitle {
-  margin: 0;
-  font-size: var(--t-label); /* Reduced */
-  color: #64748b;
-  line-height: 1.5;
-}
-
-.login-page__features-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.login-brand {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--s-3); /* Reduced gap */
-  overflow-y: auto;
-  padding-right: var(--s-1);
+  padding: var(--space-8);
+  background: var(--color-neutral-900);
+  color: var(--color-neutral-0);
 }
 
-.login-page__feature-item {
-  display: flex;
-  gap: var(--s-2-5);
-  padding: var(--s-2-5);
-  background: rgba(254, 252, 232, 0.6);
-  border: 1px solid rgba(251, 191, 36, 0.12);
-  border-radius: var(--r-lg);
-  transition: all var(--duration-fast);
-}
-
-.login-page__feature-item:hover {
-  background: rgba(254, 252, 232, 0.9);
-  border-color: rgba(245, 158, 11, 0.25);
-  transform: translateX(2px);
-}
-
-.login-page__feature-icon {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(217, 119, 6, 0.1));
-  color: #d97706;
-  flex-shrink: 0;
-}
-
-.login-page__feature-icon .icon { width: 18px; height: 18px; }
-
-.login-page__feature-content { flex: 1; min-width: 0; }
-.login-page__feature-title {
-  margin: 0 0 2px;
-  font-size: var(--t-label);
-  font-weight: var(--weight-semibold);
-  color: #1e293b;
-  line-height: 1.4;
-}
-.login-page__feature-desc {
-  margin: 0;
-  font-size: 11px;
-  color: #64748b;
-  line-height: 1.4;
-}
-
-/* ========================================
-   RIGHT SIDE: Login Form
-   ======================================== */
-.login-page__form-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3); /* Reduced gap */
-  height: 100%;
-  min-height: 0;
-}
-
-.login-page__login-card {
-  background: rgba(255, 255, 255, 0.95) !important;
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(251, 191, 36, 0.2) !important;
-  border-radius: var(--r-2xl) !important;
-  padding: var(--s-4) var(--s-5) !important; /* Reduced padding */
-  box-shadow:
-    0 4px 24px rgba(217, 119, 6, 0.08),
-    0 1px 4px rgba(217, 119, 6, 0.05) !important;
-  flex-shrink: 0;
-}
-
-.login-page__form-header {
-  text-align: center;
-  margin-bottom: var(--s-3); /* Reduced margin */
-}
-
-.login-page__form-title {
-  margin: 0 0 var(--s-1);
-  font-size: var(--t-base); /* Reduced from h3 */
-  font-weight: var(--weight-bold);
-  color: #1e293b;
-  line-height: 1.3;
-}
-
-.login-page__form-subtitle {
-  margin: 0;
-  font-size: var(--t-label); /* Reduced */
-  color: #64748b;
-  line-height: 1.5;
-}
-
-/* Error */
-.login-page__error {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1-5);
-  padding: var(--s-2) var(--s-2-5);
-  margin-bottom: var(--s-2-5);
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  border-radius: var(--r-md);
-  color: #b91c1c;
-  font-size: var(--t-small);
-  font-weight: var(--weight-medium);
-  animation: shake 0.4s ease;
-}
-
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-6px); }
-  75% { transform: translateX(6px); }
-}
-
-/* Form */
-.login-page__form { display: flex; flex-direction: column; gap: var(--s-2-5); }
-
-/* Input overrides */
-:deep(.input-wrapper) { gap: var(--space-1); }
-
-:deep(.input__label) {
-  color: #334155 !important;
-  font-weight: var(--weight-medium);
-  font-size: var(--text-sm);
-}
-
-:deep(.input__required) { color: #ef4444 !important; }
-
-:deep(.input__container) {
-  background: rgba(255, 255, 255, 0.9) !important;
-  backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(251, 191, 36, 0.25) !important;
-  border-radius: var(--radius-lg);
-  transition: all var(--duration-fast);
-}
-
-:deep(.input__container:hover):not(.input__container--disabled):not(.input__container--readonly) {
-  border-color: rgba(245, 158, 11, 0.4) !important;
-}
-
-:deep(.input__container--focused) {
-  border-color: #f59e0b !important;
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2) !important;
-}
-
-:deep(.input__container--error) {
-  border-color: rgba(239, 68, 68, 0.5) !important;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15) !important;
-}
-
-:deep(.input__field) {
-  color: #1e293b !important;
-  font-size: var(--text-base);
-  padding: var(--space-3) var(--space-1);
-}
-
-:deep(.input__field::placeholder) { color: #94a3b8 !important; }
-
-:deep(.input__icon) { color: #94a3b8 !important; }
-
-:deep(.input__icon--leading) { border-right-color: rgba(251, 191, 36, 0.2) !important; }
-
-:deep(.input__icon--trailing) { border-left-color: rgba(251, 191, 36, 0.2) !important; }
-
-:deep(.input__icon--button) { color: #94a3b8 !important; }
-
-:deep(.input__icon--button:hover) { color: #f59e0b !important; }
-
-:deep(.input__message--error) { color: #dc2626 !important; }
-
-:deep(.input__message--error .icon) { color: #ef4444 !important; }
-
-:deep(.input__message--hint) { color: #64748b !important; }
-
-.login-page__form-options {
+.login-brand__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: var(--s-0-5) 0;
+  gap: var(--space-4);
 }
 
-.login-page__checkbox {
+.login-brand__mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-neutral-0);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.login-brand__mark-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-lg);
+  background: var(--color-brand-500);
+  color: var(--color-neutral-950);
+}
+
+.login-brand__mark-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.login-brand__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-neutral-700);
+  border-radius: var(--radius-full);
+  color: var(--color-neutral-300);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.login-brand__badge .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-brand-400);
+}
+
+.login-brand__copy {
+  max-width: 520px;
+  margin-top: var(--space-12);
+}
+
+.login-brand__eyebrow,
+.login-card__eyebrow {
+  margin: 0 0 var(--space-2);
+  color: var(--color-brand-400);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.login-brand__copy h1 {
+  max-width: 520px;
+  margin: 0;
+  color: var(--color-neutral-0);
+  font-size: clamp(36px, 4vw, 52px);
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+}
+
+.login-brand__copy h1 span {
+  display: block;
+  color: var(--color-brand-400);
+}
+
+.login-brand__description {
+  max-width: 470px;
+  margin: var(--space-5) 0 0;
+  color: var(--color-neutral-300);
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+}
+
+.login-brand__visual {
+  position: relative;
+  height: 150px;
+  margin-top: var(--space-8);
+  border: 1px solid var(--color-neutral-700);
+  border-radius: var(--radius-xl);
+  background: var(--color-neutral-800);
+  overflow: hidden;
+}
+
+.login-brand__document {
+  position: absolute;
+  left: var(--space-5);
+  top: 24px;
+  width: 68%;
+  height: 112px;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-neutral-0);
+  color: var(--color-neutral-900);
+  box-shadow: var(--shadow-lg);
+  transform: rotate(-1deg);
+}
+
+.login-brand__document-head {
   display: flex;
   align-items: center;
-  gap: var(--s-1-5);
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+
+.login-brand__status {
+  padding: 4px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand-100);
+  color: var(--color-brand-800);
+  font-size: 10px;
+}
+
+.login-brand__document-line {
+  width: 58%;
+  height: 5px;
+  margin-top: var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-neutral-200);
+}
+
+.login-brand__document-line--long {
+  width: 82%;
+  margin-top: var(--space-4);
+}
+
+.login-brand__steps {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.login-brand__steps span {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-neutral-300);
+  border-radius: var(--radius-full);
+  color: var(--color-neutral-500);
+  font-size: 10px;
+  font-weight: var(--weight-bold);
+}
+
+.login-brand__steps .is-active {
+  border-color: var(--color-brand-500);
+  background: var(--color-brand-500);
+  color: var(--color-neutral-950);
+}
+
+.login-brand__hat {
+  position: absolute;
+  right: var(--space-5);
+  bottom: -18px;
+  width: 142px;
+  height: 142px;
+  object-fit: contain;
+  filter: drop-shadow(0 14px 16px rgba(0, 0, 0, 0.28));
+  transform: rotate(8deg);
+}
+
+.login-brand__features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-6);
+  list-style: none;
+}
+
+.login-brand__features li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.login-brand__feature-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-neutral-700);
+  border-radius: var(--radius-lg);
+  color: var(--color-brand-400);
+}
+
+.login-brand__feature-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.login-brand__features strong,
+.login-brand__features small {
+  display: block;
+}
+
+.login-brand__features strong {
+  color: var(--color-neutral-100);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.login-brand__features small {
+  margin-top: 3px;
+  color: var(--color-neutral-400);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.login-form-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--space-8);
+  background: var(--color-neutral-0);
+}
+
+.login-card {
+  width: 100%;
+  border: 1px solid var(--color-border-primary) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.login-card__header {
+  margin-bottom: var(--space-6);
+}
+
+.login-card__header h2 {
+  margin: 0;
+  color: var(--color-neutral-900);
+  font-size: var(--text-3xl);
+  line-height: 1.2;
+}
+
+.login-card__header > p:last-child {
+  margin: var(--space-2) 0 0;
+  color: var(--color-neutral-500);
+  font-size: var(--text-sm);
+}
+
+.login-card__eyebrow {
+  color: var(--color-brand-700);
+}
+
+.login-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-error-200);
+  border-radius: var(--radius-lg);
+  background: var(--color-error-50);
+  color: var(--color-error-700);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.login-error svg {
+  flex: 0 0 18px;
+  margin-top: 1px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+:deep(.input-wrapper) {
+  gap: var(--space-2);
+}
+
+:deep(.input__container) {
+  min-height: 48px;
+  border-radius: var(--radius-lg);
+}
+
+:deep(.input__container--focused) {
+  border-color: var(--color-brand-500) !important;
+  box-shadow: 0 0 0 3px var(--color-brand-100) !important;
+}
+
+.login-form__options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+}
+
+.login-form__remember {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--color-neutral-700);
   cursor: pointer;
-  font-size: var(--t-small);
-  color: #334155;
+  font-size: var(--text-sm);
   user-select: none;
 }
-.login-page__checkbox input { position: absolute; opacity: 0; pointer-events: none; }
-.login-page__checkbox-box {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+
+.login-form__remember input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.login-form__check {
   width: 18px;
   height: 18px;
-  border: 1.5px solid rgba(251, 191, 36, 0.3);
-  border-radius: var(--r-sm);
-  color: white;
-  transition: all var(--duration-fast);
-  background: transparent;
-}
-.login-page__checkbox input:checked + .login-page__checkbox-box {
-  background: #f59e0b;
-  border-color: #f59e0b;
-}
-.login-page__checkbox input:focus-visible + .login-page__checkbox-box {
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--color-neutral-300);
+  border-radius: var(--radius-sm);
+  color: transparent;
+  background: var(--color-neutral-0);
+  transition: 150ms ease;
 }
 
-.login-page__forgot-link {
-  font-size: var(--t-small);
-  color: #d97706;
-  font-weight: var(--weight-medium);
-  transition: color var(--duration-fast);
-}
-.login-page__forgot-link:hover { color: #b45309; text-decoration: underline; }
-
-.login-page__submit-btn { margin-top: var(--s-0-5); }
-
-/* Footer */
-.login-page__footer {
-  margin-top: var(--s-1-5);
-  padding-top: var(--s-2-5);
-  text-align: center;
-  color: #64748b;
-  font-size: var(--t-label);
-  flex-shrink: 0;
-  border-top: 1px solid rgba(251, 191, 36, 0.15);
+.login-form__check .icon {
+  width: 12px;
+  height: 12px;
 }
 
-.login-page__footer-links {
+.login-form__remember input:checked + .login-form__check {
+  border-color: var(--color-brand-500);
+  background: var(--color-brand-500);
+  color: var(--color-neutral-950);
+}
+
+.login-form__remember input:focus-visible + .login-form__check {
+  box-shadow: 0 0 0 3px var(--color-brand-100);
+}
+
+.login-form__forgot {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-brand-700);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.login-form__forgot:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.login-form__submit {
+  min-height: 48px;
+  margin-top: var(--space-1);
+  transition: transform var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+}
+
+.login-form__submit:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.login-form-panel__footer {
   display: flex;
-  justify-content: center;
-  gap: var(--s-3);
-  margin-top: var(--s-1-5);
-}
-.login-page__footer-links a {
-  font-size: var(--t-label);
-  color: #64748b;
-  transition: color var(--duration-fast);
-}
-.login-page__footer-links a:hover { color: #d97706; }
-
-/* Animations */
-@keyframes slideUp {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  color: var(--color-neutral-500);
+  font-size: var(--text-xs);
 }
 
-/* ========================================
-   RESPONSIVE
-   ======================================== */
+.login-form-panel__footer nav {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.login-form-panel__footer a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.login-form-panel__footer a:hover {
+  color: var(--color-brand-700);
+}
+
 @media (max-width: 900px) {
-  .login-page__split {
+  .login-page {
+    min-height: 100dvh;
+    place-items: start center;
+    padding: var(--space-4);
+  }
+
+  .login-shell {
+    min-height: 0;
     grid-template-columns: 1fr;
-    max-width: 480px;
-    gap: var(--s-4);
-    align-items: stretch;
   }
 
-  .login-page__brand-side {
-    order: 1;
-    flex: 0 0 auto;
+  .login-brand {
+    min-height: 360px;
+    padding: var(--space-6);
   }
 
-  .login-page__form-side {
-    order: 2;
-    flex: 0 0 auto;
+  .login-brand__copy {
+    margin-top: var(--space-8);
   }
 
-  .login-page__features-card {
-    flex: 0 0 auto;
-    max-height: 320px;
+  .login-brand__copy h1 {
+    max-width: 620px;
+    font-size: clamp(32px, 8vw, 44px);
+  }
+
+  .login-brand__visual {
+    display: none;
+  }
+
+  .login-brand__features {
+    margin-top: var(--space-8);
+  }
+
+  .login-form-panel {
+    padding: var(--space-6);
   }
 }
 
 @media (max-width: 640px) {
-  .login-page__main { padding: var(--s-2) var(--s-3); }
+  .login-page {
+    padding: 0;
+    background: var(--color-neutral-0);
+  }
 
-  .login-page__brand-card { padding: var(--s-4) var(--s-5) !important; }
+  .login-shell {
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
 
-  .login-page__brand-content { gap: var(--s-3); }
+  .login-brand {
+    min-height: 310px;
+    padding: var(--space-5) var(--space-4);
+  }
 
-  .login-page__logo { width: 48px; height: 48px; }
+  .login-brand__top {
+    align-items: flex-start;
+  }
 
-  .login-page__brand-name { font-size: var(--t-h3); }
-  .login-page__brand-tagline { font-size: var(--t-small); }
+  .login-brand__mark-icon {
+    width: 38px;
+    height: 38px;
+  }
 
-  .login-page__features-card { padding: var(--s-4) var(--s-4) !important; }
+  .login-brand__badge {
+    max-width: 150px;
+    line-height: 1.25;
+  }
 
-  .login-page__features-title { font-size: var(--t-base); }
+  .login-brand__copy {
+    margin-top: var(--space-6);
+  }
 
-  .login-page__feature-item { padding: var(--s-2-5) var(--s-3); gap: var(--s-2-5); }
-  .login-page__feature-icon { width: 36px; height: 36px; }
-  .login-page__feature-title { font-size: var(--t-label); }
-  .login-page__feature-desc { font-size: 11px; }
+  .login-brand__copy h1 {
+    font-size: 32px;
+  }
 
-  .login-page__login-card { padding: var(--s-4) var(--s-5) !important; }
+  .login-brand__description {
+    margin-top: var(--space-3);
+  }
 
-  .login-page__form-title { font-size: var(--t-h3); }
+  .login-brand__features {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: var(--space-2);
+    margin-top: var(--space-5);
+  }
 
-  .login-page__form-options { flex-direction: column; gap: var(--s-1-5); align-items: flex-start; }
+  .login-brand__features li {
+    display: block;
+  }
 
-  .login-page__footer-links { flex-wrap: wrap; gap: var(--s-2); }
+  .login-brand__feature-icon {
+    width: 32px;
+    height: 32px;
+    margin-bottom: var(--space-2);
+  }
+
+  .login-brand__features small {
+    display: none;
+  }
+
+  .login-form-panel {
+    padding: var(--space-5) var(--space-4) var(--space-4);
+  }
+
+  .login-card {
+    padding: var(--space-5) !important;
+  }
+
+  .login-card__header {
+    margin-bottom: var(--space-5);
+  }
+
+  .login-card__header h2 {
+    font-size: var(--text-2xl);
+  }
+
+  .login-form__options {
+    align-items: flex-start;
+  }
+
+  .login-form-panel__footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .login-form-panel__footer nav {
+    width: 100%;
+    justify-content: space-between;
+  }
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
-  .login-page__orb,
-  .login-page__grid,
-  .login-page__feature-item {
-    animation: none !important;
-    transition: none !important;
+  .login-form__submit,
+  .login-form__check {
+    transition: none;
   }
 }
 </style>

@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
-import Avatar from '@/components/ui/Avatar.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
 import { UserCircleIcon, CalendarIcon, MapPinIcon, PhoneIcon, MailIcon, BadgeCheckIcon, BuildingOfficeIcon, GraduationCapIcon, AwardIcon, ShieldCheckIcon, ArrowRightIcon, ClockIcon, UsersIcon, XIcon, AlertCircleIcon, InfoIcon } from '@/components/ui/icons'
@@ -233,19 +232,6 @@ const calculateAge = (dob: string) => {
         <section class="profile__hero" aria-labelledby="profile-name">
           <Card variant="elevated" padding="lg" class="profile__hero-card">
             <div class="profile__hero-content">
-              <div class="profile__avatar-section">
-                <Avatar :src="student.avatar" :name="student.fullName" size="2xl" shape="circle" />
-                <Badge v-if="admissionInfo.hasApplication && admissionInfo.status === 'approved'" variant="success" size="md" class="profile__status-badge" dot>
-                  {{ admissionInfo.statusText }}
-                </Badge>
-                <Badge v-else-if="admissionInfo.hasApplication && admissionInfo.status === 'pending'" variant="warning" size="md" class="profile__status-badge" dot>
-                  {{ admissionInfo.statusText }}
-                </Badge>
-                <Badge v-else variant="neutral" size="md" class="profile__status-badge">
-                  {{ admissionInfo.hasApplication ? admissionInfo.statusText : studentStatusLabel }}
-                </Badge>
-              </div>
-
               <div class="profile__info">
                 <Badge variant="brand" size="sm" class="profile__role-badge">
                   <GraduationCapIcon class="icon" style="width: 12px; height: 12px;" aria-hidden="true" />
@@ -562,20 +548,20 @@ const calculateAge = (dob: string) => {
   z-index: 1;
 }
 
-.profile__avatar-section { position: relative; }
-.profile__avatar-section :deep(.avatar--2xl) { box-shadow: var(--shadow-xl); }
-
-.profile__status-badge {
-  position: absolute;
-  bottom: var(--space-2);
-  right: var(--space-2);
-  animation: pulse 2s ease-in-out infinite;
+.profile__info {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
 .profile__role-badge { margin-bottom: var(--space-2); }
 
 .profile__name {
+  width: 100%;
   margin: 0;
+  text-align: center;
   font-size: var(--text-3xl);
   font-weight: var(--weight-extrabold);
   color: var(--color-text-primary);

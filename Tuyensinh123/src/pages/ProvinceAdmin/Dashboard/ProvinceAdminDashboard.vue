@@ -26,7 +26,6 @@
             <p class="stat-value">{{ provinceStats.applications.toLocaleString() }}</p>
             <p class="stat-label">Tổng học sinh đăng ký</p>
           </div>
-          <span class="stat-trend neutral">{{ provinceStats.pending.toLocaleString() }} đang chờ xử lý</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #10b981, #059669);">
@@ -36,7 +35,6 @@
             <p class="stat-value">{{ provinceStats.schools.toLocaleString() }}</p>
             <p class="stat-label">Trường tham gia tuyển sinh</p>
           </div>
-          <span class="stat-trend neutral">{{ provinceStats.departments }} Phòng GD&ĐT</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #f59e0b, #f97316);">
@@ -46,7 +44,6 @@
             <p class="stat-value">{{ provinceStats.total_quota.toLocaleString() }}</p>
             <p class="stat-label">Chỉ tiêu tuyển sinh tổng</p>
           </div>
-          <span class="stat-trend neutral">Tổng chỉ tiêu đã lưu</span>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="background: linear-gradient(135deg, #8b5cf6, #7c3aed);">
@@ -56,7 +53,6 @@
             <p class="stat-value">{{ provinceStats.active_exams }}</p>
             <p class="stat-label">Kỳ thi sắp tới</p>
           </div>
-          <span class="stat-trend neutral">Đang mở hoặc đã công bố</span>
         </div>
       </section>
 
@@ -706,7 +702,9 @@ h2 {
   font-weight: 600;
   padding: 4px 8px;
   border-radius: 999px;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .stat-trend.positive {
