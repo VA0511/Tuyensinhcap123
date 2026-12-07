@@ -190,6 +190,7 @@ CREATE TABLE IF NOT EXISTS core.sessions (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id      UUID NOT NULL REFERENCES core.accounts (id) ON DELETE CASCADE,
     token_hash      BYTEA NOT NULL UNIQUE,
+    province_code   VARCHAR(20) REFERENCES core.provinces (province_code),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at      TIMESTAMPTZ NOT NULL,
     revoked_at      TIMESTAMPTZ,

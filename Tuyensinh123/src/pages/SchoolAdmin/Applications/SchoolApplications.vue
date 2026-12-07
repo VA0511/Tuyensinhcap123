@@ -18,7 +18,6 @@
             <option value="">Tất cả trạng thái</option>
             <option value="pending">Chờ duyệt</option>
             <option value="approved">Đã duyệt</option>
-            <option value="supplement">Cần bổ sung</option>
             <option value="rejected">Từ chối</option>
           </select>
           <select v-model="wishFilter" class="filter-select">
@@ -74,9 +73,6 @@
                     </button>
                     <button v-if="app.status === 'Chờ duyệt'" class="btn-icon success" @click="approve(app)" title="Duyệt">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                    </button>
-                    <button v-if="app.status === 'Chờ duyệt'" class="btn-icon warning" @click="requestSupplement(app)" title="Yêu cầu bổ sung">
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
                     </button>
                     <button v-if="app.status === 'Chờ duyệt'" class="btn-icon danger" @click="reject(app)" title="Từ chối">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -174,7 +170,7 @@ const toViewApplication = (application: SchoolApplication): Application => {
     submitted: { label: 'Chờ duyệt', className: 'pending' },
     under_review: { label: 'Chờ duyệt', className: 'pending' },
     approved: { label: 'Đã duyệt', className: 'approved' },
-    needs_correction: { label: 'Cần bổ sung', className: 'supplement' },
+    needs_correction: { label: 'Chờ duyệt', className: 'pending' },
     rejected: { label: 'Từ chối', className: 'rejected' },
   }
   const status = statusByCode[application.status] ?? { label: application.status, className: 'pending' }
@@ -240,7 +236,6 @@ const summaryStats = computed(() => [
   { label: 'Tổng hồ sơ', value: applications.value.length, color: '#3b82f6' },
   { label: 'Chờ duyệt', value: applications.value.filter(a => a.status === 'Chờ duyệt').length, color: '#f59e0b' },
   { label: 'Đã duyệt', value: applications.value.filter(a => a.status === 'Đã duyệt').length, color: '#10b981' },
-  { label: 'Cần bổ sung', value: applications.value.filter(a => a.status === 'Cần bổ sung').length, color: '#f97316' },
   { label: 'Từ chối', value: applications.value.filter(a => a.status === 'Từ chối').length, color: '#ef4444' },
 ])
 
@@ -267,7 +262,7 @@ const approveAndClose = async () => {
   if (selectedApplication.value && await updateStatus(selectedApplication.value, 'approved')) closeDetail()
 }
 
-const updateStatus = async (app: Application, status: 'approved' | 'supplement' | 'rejected') => {
+const updateStatus = async (app: Application, status: 'approved' | 'rejected') => {
   try {
     const updated = await schoolAdminApi.updateApplicationStatus(app.id, { status })
     const view = toViewApplication(updated)
@@ -281,8 +276,6 @@ const updateStatus = async (app: Application, status: 'approved' | 'supplement' 
 }
 
 const approve = (app: Application) => updateStatus(app, 'approved')
-
-const requestSupplement = (app: Application) => updateStatus(app, 'supplement')
 
 const reject = (app: Application) => {
   if (confirm(`Từ chối hồ sơ ${app.student}?`)) updateStatus(app, 'rejected')

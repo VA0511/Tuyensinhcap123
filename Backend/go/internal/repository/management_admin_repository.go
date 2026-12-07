@@ -5,9 +5,9 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tuyensinhcap123/backend/internal/domain/entity"
+	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 )
 
 var (
@@ -93,7 +93,7 @@ func (r *studentRepository) GetProvinceAdminStats(ctx context.Context) (*entity.
 			 WHERE a.status NOT IN ('draft', 'withdrawn')),
 			(SELECT COUNT(DISTINCT a.id)
 			 FROM admissions.applications a
-			 WHERE a.status IN ('submitted', 'under_review', 'needs_correction')),
+			 WHERE a.status IN ('submitted', 'under_review')),
 			(SELECT COALESCE(SUM(q.allocated_seats), 0) FROM admissions.school_quotas q),
 			(SELECT COUNT(*) FROM admissions.entrance_exams e WHERE e.status IN ('published', 'open'))
 	`).Scan(
@@ -323,7 +323,7 @@ func (r *studentRepository) GetDepartmentAdminStats(ctx context.Context, departm
 			 FROM admissions.applications a
 			 JOIN admissions.application_choices c ON c.application_id = a.id
 			 JOIN scoped_programs p ON p.exam_id = a.exam_id AND p.program_code = c.program_code
-			 WHERE a.status IN ('submitted', 'under_review', 'needs_correction')),
+			 WHERE a.status IN ('submitted', 'under_review')),
 			(SELECT COALESCE(SUM(allocated_seats), 0) FROM admissions.department_quotas WHERE department_id = $1),
 			(SELECT COALESCE(SUM(used_seats), 0) FROM admissions.department_quotas WHERE department_id = $1),
 			(SELECT COUNT(DISTINCT i.id)
@@ -508,7 +508,7 @@ func (r *studentRepository) ListDepartmentAdminAssignments(ctx context.Context, 
 	return assignments, rows.Err()
 }
 
-func listAdminAssignments(ctx context.Context, db *pgxpool.Pool, query string) ([]entity.AdminAccountAssignment, error) {
+func listAdminAssignments(ctx context.Context, db postgresql.Queryer, query string) ([]entity.AdminAccountAssignment, error) {
 	rows, err := db.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -525,7 +525,7 @@ func listAdminAssignments(ctx context.Context, db *pgxpool.Pool, query string) (
 	return assignments, rows.Err()
 }
 
-func listAdminReports(ctx context.Context, db *pgxpool.Pool, scope string, args ...any) ([]entity.AdminReport, error) {
+func listAdminReports(ctx context.Context, db postgresql.Queryer, scope string, args ...any) ([]entity.AdminReport, error) {
 	rows, err := db.Query(ctx, `
 		SELECT id, report_type, COALESCE(parameters->>'report_name', report_type),
 		       COALESCE(parameters->>'period', ''), status, created_at, completed_at

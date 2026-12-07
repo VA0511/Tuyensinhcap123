@@ -206,6 +206,18 @@ func (h *SchoolAdminHandler) ListClasses(c echo.Context) error {
 	return c.JSON(http.StatusOK, classes)
 }
 
+func (h *SchoolAdminHandler) ListClassStudents(c echo.Context) error {
+	schoolID, _, err := h.schoolContext(c)
+	if err != nil {
+		return err
+	}
+	students, err := h.schoolAdminUC.ListClassStudents(c.Request().Context(), schoolID)
+	if err != nil {
+		return schoolAdminInternalError(c)
+	}
+	return c.JSON(http.StatusOK, students)
+}
+
 type assignSchoolStudentRequest struct {
 	StudentID string `json:"student_id"`
 	ClassID   string `json:"class_id"`

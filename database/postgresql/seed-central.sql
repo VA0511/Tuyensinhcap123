@@ -1,8 +1,29 @@
 -- Fictional, repeatable development data for the central database.
--- Run after central.sql. Seed accounts are disabled and cannot be used to log in.
+-- Run after central.sql. Active test accounts are for local development only.
 -- connection_secret_ref is a local label, not a credential.
 
 BEGIN;
+
+DELETE FROM core.accounts
+WHERE id IN (
+    '20000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000004',
+    '20000000-0000-4000-8000-000000000005',
+    '20000000-0000-4000-8000-000000000006',
+    '20000000-0000-4000-8000-000000000007',
+    '20000000-0000-4000-8000-000000000008'
+)
+AND username IN (
+    'seed_system_admin', 'seed_province_admin', 'seed_department_admin',
+    'seed_district_admin', 'seed_school_admin', 'seed_teacher',
+    'seed_parent', 'seed_student'
+);
+
+DELETE FROM core.province_metrics
+WHERE province_code = 'HN'
+  AND metric_code IN ('seed.student_count', 'seed.application_count');
 
 INSERT INTO core.roles (role_code, role_name, scope, description)
 VALUES
@@ -112,7 +133,7 @@ JOIN core.permissions AS permissions
 ON CONFLICT (role_code, permission_code) DO NOTHING;
 
 INSERT INTO core.provinces (province_code, province_name, is_active)
-VALUES ('HN', 'Hà Nội (dữ liệu mẫu)', TRUE)
+VALUES ('HN', 'Hà Nội', TRUE)
 ON CONFLICT (province_code) DO UPDATE SET
     province_name = EXCLUDED.province_name,
     is_active = EXCLUDED.is_active,
@@ -122,6 +143,24 @@ INSERT INTO core.province_databases (
     province_code, database_name, connection_secret_ref, status, schema_version
 )
 VALUES ('HN', 'Hanoi_testdb', 'local-profile:Hanoi_testdb', 'active', 3)
+ON CONFLICT (province_code) DO UPDATE SET
+    database_name = EXCLUDED.database_name,
+    connection_secret_ref = EXCLUDED.connection_secret_ref,
+    status = EXCLUDED.status,
+    schema_version = EXCLUDED.schema_version,
+    updated_at = NOW();
+
+INSERT INTO core.provinces (province_code, province_name, is_active)
+VALUES ('HCM', 'Thành phố Hồ Chí Minh', TRUE)
+ON CONFLICT (province_code) DO UPDATE SET
+    province_name = EXCLUDED.province_name,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
+INSERT INTO core.province_databases (
+    province_code, database_name, connection_secret_ref, status, schema_version
+)
+VALUES ('HCM', 'HCM_testdb', 'local-profile:HCM_testdb', 'active', 3)
 ON CONFLICT (province_code) DO UPDATE SET
     database_name = EXCLUDED.database_name,
     connection_secret_ref = EXCLUDED.connection_secret_ref,
@@ -154,6 +193,16 @@ ON CONFLICT (province_code, year_code) DO UPDATE SET
     is_active = EXCLUDED.is_active,
     updated_at = NOW();
 
+INSERT INTO core.province_year_routes (
+    province_code, year_code, node_code, database_name, is_active
+)
+VALUES ('HCM', '2026-2027', 'NODE_HCM_2026_2027', 'HCM_testdb', TRUE)
+ON CONFLICT (province_code, year_code) DO UPDATE SET
+    node_code = EXCLUDED.node_code,
+    database_name = EXCLUDED.database_name,
+    is_active = EXCLUDED.is_active,
+    updated_at = NOW();
+
 INSERT INTO core.grade_levels (grade_level, grade_name, education_stage)
 VALUES
     (1, 'Lớp 1', 'primary'), (2, 'Lớp 2', 'primary'),
@@ -171,7 +220,7 @@ INSERT INTO core.organizations (
 )
 VALUES (
     '10000000-0000-4000-8000-000000000001',
-    'HN', 'HN-EDU', 'province_department', 'Sở Giáo dục và Đào tạo Hà Nội (mẫu)', NULL
+    'HN', 'HN-EDU', 'province_department', 'Sở Giáo dục và Đào tạo Hà Nội', NULL
 )
 ON CONFLICT (province_code, organization_code) DO UPDATE SET
     organization_type = EXCLUDED.organization_type,
@@ -185,7 +234,7 @@ INSERT INTO core.organizations (
 )
 VALUES (
     '10000000-0000-4000-8000-000000000002',
-    'HN', 'HN-BA-DINH', 'district', 'Quận Ba Đình (mẫu)',
+    'HN', 'HN-BA-DINH', 'district', 'Quận Ba Đình',
     '10000000-0000-4000-8000-000000000001'
 )
 ON CONFLICT (province_code, organization_code) DO UPDATE SET
@@ -201,12 +250,12 @@ INSERT INTO core.organizations (
 VALUES
     (
         '10000000-0000-4000-8000-000000000003',
-        'HN', 'HN-SCH-001', 'school', 'Trường THCS Ba Đình (mẫu)',
+        'HN', 'HN-SCH-001', 'school', 'Trường THCS Ba Đình',
         '10000000-0000-4000-8000-000000000002'
     ),
     (
         '10000000-0000-4000-8000-000000000004',
-        'HN', 'HN-SCH-002', 'school', 'Trường THPT Ba Đình (mẫu)',
+        'HN', 'HN-SCH-002', 'school', 'Trường THPT Phan Đình Phùng',
         '10000000-0000-4000-8000-000000000002'
     )
 ON CONFLICT (province_code, organization_code) DO UPDATE SET
@@ -216,37 +265,45 @@ ON CONFLICT (province_code, organization_code) DO UPDATE SET
     is_active = TRUE,
     updated_at = NOW();
 
--- These accounts intentionally have no usable password and are disabled.
-INSERT INTO core.accounts (
-    id, username, email, password_hash, display_name, status
+INSERT INTO core.organizations (
+    id, province_code, organization_code, organization_type, organization_name, parent_id
 )
-VALUES
-    ('20000000-0000-4000-8000-000000000001', 'seed_system_admin',
-     'system-admin@example.invalid', '!seed-only-no-login!', 'System Admin (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000002', 'seed_province_admin',
-     'province-admin@example.invalid', '!seed-only-no-login!', 'Province Admin (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000003', 'seed_department_admin',
-     'department-admin@example.invalid', '!seed-only-no-login!', 'Department Admin (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000004', 'seed_district_admin',
-     'district-admin@example.invalid', '!seed-only-no-login!', 'District Admin (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000005', 'seed_school_admin',
-     'school-admin@example.invalid', '!seed-only-no-login!', 'School Admin (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000006', 'seed_teacher',
-     'teacher@example.invalid', '!seed-only-no-login!', 'Teacher (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000007', 'seed_parent',
-     'parent@example.invalid', '!seed-only-no-login!', 'Parent (seed)', 'disabled'),
-    ('20000000-0000-4000-8000-000000000008', 'seed_student',
-     'student@example.invalid', '!seed-only-no-login!', 'Student (seed)', 'disabled')
-ON CONFLICT (id) DO UPDATE SET
-    username = EXCLUDED.username,
-    email = EXCLUDED.email,
-    password_hash = EXCLUDED.password_hash,
-    display_name = EXCLUDED.display_name,
-    status = EXCLUDED.status,
+VALUES (
+    '10000000-0000-4000-8000-000000000005',
+    'HN', 'HN-CAU-GIAY', 'district', 'Quận Cầu Giấy',
+    '10000000-0000-4000-8000-000000000001'
+)
+ON CONFLICT (province_code, organization_code) DO UPDATE SET
+    organization_type = EXCLUDED.organization_type,
+    organization_name = EXCLUDED.organization_name,
+    parent_id = EXCLUDED.parent_id,
+    is_active = TRUE,
     updated_at = NOW();
 
--- Test accounts with known passwords for development/login testing.
--- Password for all test accounts below: "password123"
+INSERT INTO core.organizations (
+    id, province_code, organization_code, organization_type, organization_name, parent_id
+)
+VALUES
+    (
+        '10000000-0000-4000-8000-000000000006',
+        'HN', 'HN-SCH-003', 'school', 'Trường THCS Nghĩa Tân',
+        '10000000-0000-4000-8000-000000000005'
+    ),
+    (
+        '10000000-0000-4000-8000-000000000007',
+        'HN', 'HN-SCH-004', 'school', 'Trường THPT Cầu Giấy',
+        '10000000-0000-4000-8000-000000000005'
+    )
+ON CONFLICT (province_code, organization_code) DO UPDATE SET
+    organization_type = EXCLUDED.organization_type,
+    organization_name = EXCLUDED.organization_name,
+    parent_id = EXCLUDED.parent_id,
+    is_active = TRUE,
+    updated_at = NOW();
+
+-- Fictional development accounts with name-based usernames.
+-- Province-scoped accounts are distinct between HN and HCM, except the shared department admin.
+-- Password for all accounts below: "password123"
 -- Bcrypt hash (cost=10) for "password123":
 -- $2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6
 -- To generate new hash: go run tools/seeder/gen_hash.go
@@ -254,22 +311,34 @@ INSERT INTO core.accounts (
     id, username, email, password_hash, display_name, status
 )
 VALUES
-    ('30000000-0000-4000-8000-000000000001', 'test_admin',
-     'test-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Admin', 'active'),
-    ('30000000-0000-4000-8000-000000000002', 'test_province_admin',
-     'test-province@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Province Admin', 'active'),
-    ('30000000-0000-4000-8000-000000000003', 'test_school_admin',
-     'test-school@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test School Admin', 'active'),
-    ('30000000-0000-4000-8000-000000000004', 'test_teacher',
-     'test-teacher@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Teacher', 'active'),
-    ('30000000-0000-4000-8000-000000000005', 'test_parent',
-     'test-parent@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Parent', 'active'),
-    ('30000000-0000-4000-8000-000000000006', 'test_student',
-     'test-student@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Student', 'active'),
-    ('30000000-0000-4000-8000-000000000007', 'test_district_admin',
-     'test-district-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test District Admin', 'active'),
-    ('30000000-0000-4000-8000-000000000008', 'test_department_admin',
-     'test-department-admin@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Test Department Admin', 'active')
+    ('30000000-0000-4000-8000-000000000001', 'NguyenHoangNam',
+     'nguyen.hoang.nam@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Hoàng Nam', 'active'),
+    ('30000000-0000-4000-8000-000000000002', 'NguyenVanMinh',
+     'nguyen.van.minh@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Văn Minh', 'active'),
+    ('30000000-0000-4000-8000-000000000003', 'TranThuHa',
+     'tran.thu.ha@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Trần Thu Hà', 'active'),
+    ('30000000-0000-4000-8000-000000000004', 'LeVanHung',
+     'le.van.hung@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Lê Văn Hùng', 'active'),
+    ('30000000-0000-4000-8000-000000000005', 'NguyenThiLan',
+     'nguyen.thi.lan@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Thị Lan', 'active'),
+    ('30000000-0000-4000-8000-000000000006', 'NguyenMinhAn',
+     'nguyen.minh.an@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Minh An', 'active'),
+    ('30000000-0000-4000-8000-000000000007', 'PhamThiHuong',
+     'pham.thi.huong@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Phạm Thị Hương', 'active'),
+    ('30000000-0000-4000-8000-000000000008', 'HoangQuocViet',
+     'hoang.quoc.viet@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Hoàng Quốc Việt', 'active'),
+    ('30000000-0000-4000-8000-000000000009', 'VoThanhDat',
+     'vo.thanh.dat@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Võ Thành Đạt', 'active'),
+    ('30000000-0000-4000-8000-000000000010', 'NguyenThuyDuong',
+     'nguyen.thuy.duong@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Thùy Dương', 'active'),
+    ('30000000-0000-4000-8000-000000000011', 'TranQuocBao',
+     'tran.quoc.bao@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Trần Quốc Bảo', 'active'),
+    ('30000000-0000-4000-8000-000000000012', 'LeThuyNga',
+     'le.thuy.nga@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Lê Thúy Nga', 'active'),
+    ('30000000-0000-4000-8000-000000000013', 'PhamGiaKhang',
+     'pham.gia.khang@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Phạm Gia Khang', 'active'),
+    ('30000000-0000-4000-8000-000000000014', 'BuiMinhTam',
+     'bui.minh.tam@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Bùi Minh Tâm', 'active')
 ON CONFLICT (id) DO UPDATE SET
     username = EXCLUDED.username,
     email = EXCLUDED.email,
@@ -278,17 +347,26 @@ ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     updated_at = NOW();
 
+DELETE FROM core.account_roles
+WHERE account_id IN (
+    '30000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000002',
+    '30000000-0000-4000-8000-000000000003',
+    '30000000-0000-4000-8000-000000000004',
+    '30000000-0000-4000-8000-000000000005',
+    '30000000-0000-4000-8000-000000000006',
+    '30000000-0000-4000-8000-000000000007',
+    '30000000-0000-4000-8000-000000000008',
+    '30000000-0000-4000-8000-000000000009',
+    '30000000-0000-4000-8000-000000000010',
+    '30000000-0000-4000-8000-000000000011',
+    '30000000-0000-4000-8000-000000000012',
+    '30000000-0000-4000-8000-000000000013',
+    '30000000-0000-4000-8000-000000000014'
+);
+
 INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
 VALUES
-    ('20000000-0000-4000-8000-000000000001', 'system_admin', 'global', NULL),
-    ('20000000-0000-4000-8000-000000000002', 'province_admin', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000003', 'department_admin', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000004', 'district_admin', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000005', 'school_admin', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000006', 'teacher', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000007', 'parent', 'province', 'HN'),
-    ('20000000-0000-4000-8000-000000000008', 'student', 'province', 'HN'),
-    -- Test account roles
     ('30000000-0000-4000-8000-000000000001', 'system_admin', 'global', NULL),
     ('30000000-0000-4000-8000-000000000002', 'province_admin', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000003', 'school_admin', 'province', 'HN'),
@@ -299,12 +377,25 @@ VALUES
     ('30000000-0000-4000-8000-000000000008', 'department_admin', 'province', 'HN')
 ON CONFLICT DO NOTHING;
 
+INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
+VALUES
+    ('30000000-0000-4000-8000-000000000009', 'province_admin', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000010', 'school_admin', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000011', 'teacher', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000012', 'parent', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000013', 'student', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000014', 'district_admin', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000008', 'department_admin', 'province', 'HCM')
+ON CONFLICT DO NOTHING;
+
 INSERT INTO core.province_metrics (
     province_code, metric_date, metric_code, dimension_key, metric_value
 )
 VALUES
-    ('HN', DATE '2026-11-25', 'seed.student_count', '', 3),
-    ('HN', DATE '2026-11-25', 'seed.application_count', '', 2)
+    ('HN', DATE '2026-12-01', 'admissions.student_count', '', 2),
+    ('HN', DATE '2026-12-01', 'admissions.application_count', '', 2),
+    ('HCM', DATE '2026-12-01', 'admissions.student_count', '', 2),
+    ('HCM', DATE '2026-12-01', 'admissions.application_count', '', 2)
 ON CONFLICT (province_code, metric_date, metric_code, dimension_key)
 DO UPDATE SET metric_value = EXCLUDED.metric_value, updated_at = NOW();
 

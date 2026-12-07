@@ -266,7 +266,7 @@ const transformApplication = (app: StudentApplication) => {
     draft: { variant: 'default', label: 'Bản nháp' },
     submitted: { variant: 'warning', label: 'Đã nộp' },
     under_review: { variant: 'warning', label: 'Đang xử lý' },
-    needs_correction: { variant: 'info', label: 'Cần bổ sung' },
+    needs_correction: { variant: 'warning', label: 'Đang xử lý' },
     approved: { variant: 'success', label: 'Đã duyệt' },
     rejected: { variant: 'error', label: 'Từ chối' },
     withdrawn: { variant: 'error', label: 'Đã rút' }

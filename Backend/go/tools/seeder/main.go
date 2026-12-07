@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
+	"strings"
 
 	"github.com/tuyensinhcap123/backend/tools/internal/config"
 	"github.com/tuyensinhcap123/backend/tools/internal/seedutil"
@@ -28,16 +30,16 @@ func main() {
 
 	switch command {
 	case "migrate":
-		runMigrations(requiredEnv("DATABASE_URL"), requiredEnv("PROVINCE_DATABASE_URL"))
+		runMigrations(requiredEnv("DATABASE_URL"), requiredProvinceDatabaseURLs())
 	case "seed":
-		if err := runSeed(requiredEnv("DATABASE_URL"), requiredEnv("PROVINCE_DATABASE_URL")); err != nil {
+		if err := runSeed(requiredEnv("DATABASE_URL"), requiredProvinceDatabaseURLs()); err != nil {
 			log.Fatal(err)
 		}
 	case "reset":
 		centralURL := requiredEnv("DATABASE_URL")
-		provinceURL := requiredEnv("PROVINCE_DATABASE_URL")
-		runMigrations(centralURL, provinceURL)
-		if err := runSeed(centralURL, provinceURL); err != nil {
+		provinceURLs := requiredProvinceDatabaseURLs()
+		runMigrations(centralURL, provinceURLs)
+		if err := runSeed(centralURL, provinceURLs); err != nil {
 			log.Fatal(err)
 		}
 	default:
@@ -50,9 +52,9 @@ func main() {
 func printUsage() {
 	fmt.Println("Usage: seeder <command>")
 	fmt.Println("Commands:")
-	fmt.Println("  migrate  - Run central and province migrations against their configured databases")
-	fmt.Println("  seed     - Seed the configured central and province databases")
-	fmt.Println("  reset    - Run migrations and seed both configured databases")
+	fmt.Println("  migrate  - Run central and all configured province migrations")
+	fmt.Println("  seed     - Seed the central and all configured province databases")
+	fmt.Println("  reset    - Run migrations and seed the central and all configured province databases")
 }
 
 func requiredEnv(key string) string {
@@ -63,18 +65,49 @@ func requiredEnv(key string) string {
 	return value
 }
 
+func requiredProvinceDatabaseURLs() map[string]string {
+	databaseURLs := make(map[string]string)
+	for _, entry := range os.Environ() {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok || !strings.HasPrefix(key, "PROVINCE_DATABASE_URL_") || value == "" {
+			continue
+		}
+		provinceCode := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(key, "PROVINCE_DATABASE_URL_")))
+		if provinceCode != "" {
+			databaseURLs[provinceCode] = value
+		}
+	}
+
+	if legacyURL := os.Getenv("PROVINCE_DATABASE_URL"); legacyURL != "" {
+		if _, exists := databaseURLs["HN"]; !exists {
+			databaseURLs["HN"] = legacyURL
+		}
+	}
+	if len(databaseURLs) == 0 {
+		log.Fatal("At least one PROVINCE_DATABASE_URL_<CODE> variable or PROVINCE_DATABASE_URL must be set")
+	}
+	return databaseURLs
+}
+
 type migrationTarget struct {
 	file     string
 	database string
 	url      string
 }
 
-func migrationTargets(centralURL, provinceURL string) []migrationTarget {
-	return []migrationTarget{
+func migrationTargets(centralURL string, provinceURLs map[string]string) []migrationTarget {
+	targets := []migrationTarget{
 		{file: "01_create_core_schema.sql", database: "central", url: centralURL},
-		{file: "02_create_province_schema.sql", database: "province", url: provinceURL},
-		{file: "03_add_school_contact_email.sql", database: "province", url: provinceURL},
 	}
+	for _, code := range sortedProvinceCodes(provinceURLs) {
+		url := provinceURLs[code]
+		targets = append(targets,
+			migrationTarget{file: "02_create_province_schema.sql", database: code, url: url},
+			migrationTarget{file: "03_add_school_contact_email.sql", database: code, url: url},
+		)
+	}
+	targets = append(targets, migrationTarget{file: "04_add_session_province_code.sql", database: "central", url: centralURL})
+	return targets
 }
 
 type seedTarget struct {
@@ -83,16 +116,41 @@ type seedTarget struct {
 	url      string
 }
 
-func seedTargets(centralURL, provinceURL string) []seedTarget {
-	return []seedTarget{
+func seedTargets(centralURL string, provinceURLs map[string]string) []seedTarget {
+	targets := []seedTarget{
 		{file: "../../database/postgresql/seed-central.sql", database: "central", url: centralURL},
-		{file: "../../database/postgresql/seed-province-hanoi.sql", database: "province", url: provinceURL},
 	}
+	for _, code := range sortedProvinceCodes(provinceURLs) {
+		seedFile, ok := provinceSeedFiles[code]
+		if !ok {
+			log.Fatalf("No province seed file is registered for %s", code)
+		}
+		targets = append(targets, seedTarget{
+			file:     "../../database/postgresql/" + seedFile,
+			database: code,
+			url:      provinceURLs[code],
+		})
+	}
+	return targets
 }
 
-func runMigrations(centralURL, provinceURL string) {
+var provinceSeedFiles = map[string]string{
+	"HN":  "seed-province-hanoi.sql",
+	"HCM": "seed-province-hcm.sql",
+}
+
+func sortedProvinceCodes(provinceURLs map[string]string) []string {
+	codes := make([]string, 0, len(provinceURLs))
+	for code := range provinceURLs {
+		codes = append(codes, strings.ToUpper(code))
+	}
+	sort.Strings(codes)
+	return codes
+}
+
+func runMigrations(centralURL string, provinceURLs map[string]string) {
 	ctx := context.Background()
-	for _, target := range migrationTargets(centralURL, provinceURL) {
+	for _, target := range migrationTargets(centralURL, provinceURLs) {
 		content, err := migrationsFS.ReadFile("migrations/" + target.file)
 		if err != nil {
 			log.Fatalf("Unable to read embedded migration %s", target.file)
@@ -107,9 +165,9 @@ func runMigrations(centralURL, provinceURL string) {
 	log.Println("All migrations completed successfully")
 }
 
-func runSeed(centralURL, provinceURL string) error {
+func runSeed(centralURL string, provinceURLs map[string]string) error {
 	ctx := context.Background()
-	for _, target := range seedTargets(centralURL, provinceURL) {
+	for _, target := range seedTargets(centralURL, provinceURLs) {
 		content, err := os.ReadFile(target.file)
 		if err != nil {
 			return fmt.Errorf("read %s seed file: %w", target.database, err)

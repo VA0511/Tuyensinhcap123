@@ -22,7 +22,6 @@
             <option value="">Tất cả trạng thái</option>
             <option value="submitted">Chờ duyệt</option>
             <option value="under_review">Đang xử lý</option>
-            <option value="needs_correction">Cần bổ sung</option>
             <option value="approved">Đã duyệt</option>
             <option value="rejected">Từ chối</option>
           </select>
@@ -97,12 +96,12 @@ const statusFilter = ref('')
 const currentPage = ref(1)
 const pageSize = 10
 const statusLabels: Record<string, string> = {
-  submitted: 'Chờ duyệt', under_review: 'Đang xử lý', needs_correction: 'Cần bổ sung',
+  submitted: 'Chờ duyệt', under_review: 'Đang xử lý', needs_correction: 'Đang xử lý',
   approved: 'Đã duyệt', rejected: 'Từ chối',
 }
 const statusClass = (status: string) => status === 'approved' ? 'approved'
   : status === 'rejected' ? 'rejected'
-    : status === 'needs_correction' ? 'supplement' : 'pending'
+    : 'pending'
 
 const filteredApps = computed(() => applications.value.filter(app => {
   const matchesSearch = `${app.student} ${app.id} ${app.school}`.toLowerCase().includes(searchQuery.value.toLowerCase())

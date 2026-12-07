@@ -1,20 +1,44 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useAuthStore } from '@/composables/useAuth'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import Card from '@/components/ui/Card.vue'
 import { useToast } from '@/composables/useToast'
 import { CheckIcon, ShieldCheckIcon, ChartBarIcon, AcademicCapIcon } from '@/components/ui/icons'
+import { authApi, type ProvinceResponse } from '@/services/api'
 
 const authStore = useAuthStore()
 const { error: showError, success: showSuccess } = useToast()
 
 const username = ref('')
 const password = ref('')
+const provinceCode = ref('')
+const provinces = ref<ProvinceResponse[]>([])
+const provincesLoading = ref(true)
+const provincesError = ref('')
 const rememberLogin = ref(true)
 const error = ref('')
 const loading = computed(() => authStore.loading)
+const provinceOptions = computed(() => provinces.value.map(province => ({
+  value: province.code,
+  label: province.name,
+})))
+
+onMounted(async () => {
+  try {
+    provinces.value = await authApi.listProvinces()
+    const onlyProvince = provinces.value[0]
+    if (provinces.value.length === 1 && onlyProvince) {
+      provinceCode.value = onlyProvince.code
+    }
+  } catch {
+    provincesError.value = 'Không thể tải danh sách tỉnh/thành phố. Vui lòng tải lại trang.'
+  } finally {
+    provincesLoading.value = false
+  }
+})
 
 const features = [
   { icon: ShieldCheckIcon, title: 'Bảo mật tài khoản', desc: 'Quyền truy cập theo vai trò' },
@@ -25,12 +49,17 @@ const features = [
 const handleLogin = async () => {
   error.value = ''
 
+  if (!provinceCode.value) {
+    error.value = 'Vui lòng chọn tỉnh/thành phố'
+    return
+  }
+
   if (!username.value || !password.value) {
     error.value = 'Vui lòng nhập tên đăng nhập và mật khẩu'
     return
   }
 
-  const success = await authStore.login(username.value, password.value)
+  const success = await authStore.login(username.value, password.value, provinceCode.value)
 
   if (success) {
     showSuccess('Đăng nhập thành công', `Chào mừng ${authStore.account?.display_name || ''}!`)
@@ -112,16 +141,26 @@ const handleLogin = async () => {
             <p>Nhập thông tin tài khoản để tiếp tục.</p>
           </header>
 
-          <div v-if="error" class="login-error" role="alert">
+          <div v-if="error || provincesError" class="login-error" role="alert">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
               <line x1="12" y1="8" x2="12" y2="12" />
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
-            <span>{{ error }}</span>
+            <span>{{ error || provincesError }}</span>
           </div>
 
           <form class="login-form" novalidate @submit.prevent="handleLogin">
+            <Select
+              v-model="provinceCode"
+              label="Tỉnh/Thành phố"
+              placeholder="Chọn tỉnh/thành phố"
+              :options="provinceOptions"
+              :error="error && !provinceCode ? 'Vui lòng chọn tỉnh/thành phố' : undefined"
+              :disabled="loading || provincesLoading || !!provincesError"
+              :required="true"
+            />
+
             <Input
               v-model="username"
               type="text"

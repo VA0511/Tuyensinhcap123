@@ -88,6 +88,7 @@ The API will be available at `http://localhost:8080`
 | POST | `/api/v1/auth/login` | User login |
 | POST | `/api/v1/auth/refresh` | Refresh access token |
 | POST | `/api/v1/auth/logout` | User logout |
+| GET | `/api/v1/auth/provinces` | List configured provinces available for sign-in |
 | GET | `/api/v1/auth/me` | Get current user info |
 
 ### Account Management
@@ -110,7 +111,7 @@ The API will be available at `http://localhost:8080`
 | GET | `/api/v1/students/results` | List the authenticated student's published results |
 | GET | `/api/v1/students/results/:applicationNo` | Look up one of the authenticated student's published results |
 
-Student routes derive the student record from the authenticated account ID; request bodies and URL parameters cannot select another student. Student data uses `PROVINCE_DATABASE_URL` when configured, and otherwise uses `DATABASE_URL`. Because the current runtime does not resolve `core.province_year_routes`/`secret_ref` dynamically, each backend instance must point to the province database it serves. The student API currently does not expose application document uploads/downloads. Province and education level are not fields on student applications in the current schema; the UI instead uses persisted school, district, class, program, academic-year, exam, review, and published-result data.
+Student routes derive the student record from the authenticated account ID; request bodies and URL parameters cannot select another student. Provincial records are routed to the database selected at login; the signed token binds each request to that province, and province-scoped roles must match it. The student API currently does not expose application document uploads/downloads. Province and education level are not fields on student applications in the current schema; the UI instead uses persisted school, district, class, program, academic-year, exam, review, and published-result data.
 
 ### Health Check
 
@@ -132,9 +133,12 @@ Authorization: Bearer <access_token>
 POST /api/v1/auth/login
 {
   "username": "your_username",
-  "password": "your_password"
+  "password": "your_password",
+  "province_code": "HN"
 }
 ```
+
+The login screen loads province choices from `GET /api/v1/auth/provinces`. Province codes must be configured on the backend, registered as active in `core.provinces` and `core.province_databases`, and assigned to the account unless it has the global `system_admin` role.
 
 ### Login Response
 
@@ -169,16 +173,14 @@ The database schema is managed in the `../../database/postgresql/` directory:
 - `province-template.sql` - Provincial database template
 - `seed-central.sql` - Central database seed data
 - `seed-province-hanoi.sql` - Hanoi provincial database seed data
+- `seed-province-hcm.sql` - Ho Chi Minh City provincial database seed data
 
 ## Standalone Tools
 
 Run these commands from `Backend/go` so their relative SQL-file paths resolve
 correctly. `tools/seeder` loads `.env` from the current directory. Its `migrate`
-command requires both database URLs and applies `01_create_core_schema.sql` to
-`DATABASE_URL`, then applies `02_create_province_schema.sql` and
-`03_add_school_contact_email.sql` to `PROVINCE_DATABASE_URL`.
-Database helper commands load `.env` and use `DATABASE_URL` for central
-operations; province migration/seed helpers use `PROVINCE_DATABASE_URL`.
+command applies central migrations to `DATABASE_URL` and province migrations to
+each configured `PROVINCE_DATABASE_URL_<CODE>`.
 
 | Command | Purpose |
 |---------|---------|
@@ -191,18 +193,19 @@ operations; province migration/seed helpers use `PROVINCE_DATABASE_URL`.
 | `go run ./tools/run-province-seed` | Execute the Hanoi province seed against `PROVINCE_DATABASE_URL` |
 | `go run ./tools/reset-test-accounts -confirm` | Delete the seeded test accounts, then re-run the central seed |
 | `go run ./tools/seeder migrate` | Apply central and province migrations to their configured databases |
-| `go run ./tools/seeder seed` | Run the central and Hanoi province seeds against their configured databases |
-| `go run ./tools/seeder reset` | Run migrations and both seeds against their configured databases |
+| `go run ./tools/seeder seed` | Run the central and all configured province seeds |
+| `go run ./tools/seeder reset` | Run migrations and all configured seeds |
 
 `reset-test-accounts` is destructive and should only be used with a disposable
 development database. The `-confirm` flag is required. Hash utilities do not
 contain a built-in password; supply sensitive values through the environment
 and avoid sharing their output.
 
-Run `tools/seeder seed` only after both databases have their schemas. It seeds
-`seed-central.sql` into `DATABASE_URL` and `seed-province-hanoi.sql` into
-`PROVINCE_DATABASE_URL`; `reset` applies the matching migrations first. Each
-seed runs as a single transaction and the command stops on any SQL error.
+Create each province database before running `tools/seeder migrate`. Set a
+`PROVINCE_DATABASE_URL_<CODE>` variable for every province (for example
+`PROVINCE_DATABASE_URL_HN` and `PROVINCE_DATABASE_URL_HCM`). The seeder applies
+the shared provincial schema and the corresponding seed to each configured DB;
+each seed runs as one transaction and processing stops on any SQL error.
 
 ## Roles & Permissions
 
@@ -222,6 +225,9 @@ The system supports the following roles:
 School admin endpoints are available under `/api/v1/school-admin`. Requests require
 the `school_admin` role and an active school assignment in the province database;
 the school ID is resolved from the authenticated account, not supplied by clients.
+Class management lists only that school's classes and provides admitted students
+for class assignment through `GET /classes/students`; assignments are submitted
+with `POST /classes/assign`.
 
 District admin read endpoints are available under `/api/v1/district-admin` for
 the dashboard, schools, exams, applications, assigned management accounts, and
@@ -251,7 +257,8 @@ against the authenticated parent's linked children.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | DATABASE_URL | PostgreSQL connection string for the central database | Configured in `.env` or process environment |
-| PROVINCE_DATABASE_URL | Province database connection string for student data, province migrations, and province seeds; optional for the API, required by `seeder migrate`, `seed`, and `reset` | unset |
+| `PROVINCE_DATABASE_URL_<CODE>` | Connection string for the province database identified by its province code; required for each province served and seeded | unset |
+| `PROVINCE_DATABASE_URL` | Legacy alias for `PROVINCE_DATABASE_URL_HN` | unset |
 | PORT | Server port | `8080` |
 | JWT_SECRET | JWT signing secret | Required |
 | JWT_EXPIRY | JWT token expiry | `24h` |

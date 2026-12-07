@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 	"github.com/tuyensinhcap123/backend/internal/infra/api/handlers"
 	"github.com/tuyensinhcap123/backend/internal/infra/api/routes"
+	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 	"github.com/tuyensinhcap123/backend/internal/repository"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
@@ -43,33 +45,43 @@ func main() {
 	defer dbPool.Close()
 
 	// Test database connection
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := dbPool.Ping(ctx); err != nil {
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	if err := dbPool.Ping(pingCtx); err != nil {
+		pingCancel()
 		log.Fatal("Unable to connect to the central database")
 	}
+	pingCancel()
 	log.Println("Database connected successfully")
 
-	studentDBPool := dbPool
-	if cfg.ProvinceDatabaseURL != "" && cfg.ProvinceDatabaseURL != cfg.DatabaseURL {
-		studentDBPool, err = pgxpool.New(context.Background(), cfg.ProvinceDatabaseURL)
+	queryerPools := make(map[string]postgresql.Queryer, len(cfg.ProvinceDatabaseURLs))
+	for provinceCode, databaseURL := range cfg.ProvinceDatabaseURLs {
+		pool, err := pgxpool.New(context.Background(), databaseURL)
 		if err != nil {
-			log.Fatal("Unable to initialize the province database connection")
+			log.Fatalf("Unable to initialize the %s province database connection", provinceCode)
 		}
-		defer studentDBPool.Close()
-		if err := studentDBPool.Ping(ctx); err != nil {
-			log.Fatal("Unable to connect to the province database")
+		pingCtx, pingCancel = context.WithTimeout(context.Background(), 5*time.Second)
+		if err := pool.Ping(pingCtx); err != nil {
+			pingCancel()
+			pool.Close()
+			log.Fatalf("Unable to connect to the %s province database", provinceCode)
 		}
-		log.Println("Province database connected successfully")
+		pingCancel()
+		queryerPools[provinceCode] = pool
+		defer pool.Close()
+		log.Printf("%s province database connected successfully", provinceCode)
 	}
 
 	// Initialize repositories
 	accountRepo := repository.NewAccountRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
-	studentRepo := repository.NewStudentRepository(studentDBPool)
+	studentRepo := repository.NewStudentRepository(postgresql.NewProvinceRouter(queryerPools))
 
 	// Initialize use cases
-	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry)
+	provinceCodes := make([]string, 0, len(cfg.ProvinceDatabaseURLs))
+	for provinceCode := range cfg.ProvinceDatabaseURLs {
+		provinceCodes = append(provinceCodes, provinceCode)
+	}
+	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry, provinceCodes...)
 	accountUC := account_usecase.NewAccountUseCase(accountRepo)
 	studentUC := student_usecase.NewStudentUseCase(studentRepo)
 	parentUC := parent_usecase.NewParentUseCase(studentRepo)
@@ -131,7 +143,7 @@ func main() {
 	<-quit
 	log.Println("Shutting down server...")
 
-	ctx, cancel = context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := e.Shutdown(ctx); err != nil {
 		log.Fatalf("Server forced to shutdown: %v", err)
@@ -140,11 +152,11 @@ func main() {
 }
 
 type Config struct {
-	DatabaseURL         string
-	ProvinceDatabaseURL string
-	Port                string
-	JWTSecret           string
-	JWTExpiry           time.Duration
+	DatabaseURL          string
+	ProvinceDatabaseURLs map[string]string
+	Port                 string
+	JWTSecret            string
+	JWTExpiry            time.Duration
 }
 
 func loadConfig() *Config {
@@ -155,13 +167,40 @@ func loadConfig() *Config {
 		}
 	}
 
-	return &Config{
-		DatabaseURL:         getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable"),
-		ProvinceDatabaseURL: os.Getenv("PROVINCE_DATABASE_URL"),
-		Port:                getEnv("PORT", "8080"),
-		JWTSecret:           getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
-		JWTExpiry:           jwtExpiry,
+	databaseURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable")
+	provinceDatabaseURLs := loadProvinceDatabaseURLs()
+	if len(provinceDatabaseURLs) == 0 {
+		provinceDatabaseURLs["HN"] = databaseURL
 	}
+
+	return &Config{
+		DatabaseURL:          databaseURL,
+		ProvinceDatabaseURLs: provinceDatabaseURLs,
+		Port:                 getEnv("PORT", "8080"),
+		JWTSecret:            getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
+		JWTExpiry:            jwtExpiry,
+	}
+}
+
+func loadProvinceDatabaseURLs() map[string]string {
+	databaseURLs := make(map[string]string)
+	for _, entry := range os.Environ() {
+		key, value, ok := strings.Cut(entry, "=")
+		if !ok || !strings.HasPrefix(key, "PROVINCE_DATABASE_URL_") || value == "" {
+			continue
+		}
+		provinceCode := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(key, "PROVINCE_DATABASE_URL_")))
+		if provinceCode != "" {
+			databaseURLs[provinceCode] = value
+		}
+	}
+
+	if legacyURL := os.Getenv("PROVINCE_DATABASE_URL"); legacyURL != "" {
+		if _, exists := databaseURLs["HN"]; !exists {
+			databaseURLs["HN"] = legacyURL
+		}
+	}
+	return databaseURLs
 }
 
 func getEnv(key, defaultValue string) string {

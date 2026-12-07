@@ -124,7 +124,7 @@ const applyApplication = (application: StudentApplication | undefined, result?: 
     draft: { status: 'pending', label: 'Bản nháp' },
     submitted: { status: 'pending', label: 'Đã nộp' },
     under_review: { status: 'pending', label: 'Đang xử lý' },
-    needs_correction: { status: 'supplement', label: 'Cần bổ sung' },
+    needs_correction: { status: 'pending', label: 'Đang xử lý' },
     approved: { status: 'approved', label: 'Đã duyệt' },
     rejected: { status: 'rejected', label: 'Từ chối' },
     withdrawn: { status: 'rejected', label: 'Đã rút' }
@@ -203,7 +203,7 @@ onMounted(async () => {
 })
 
 const getStatusIcon = (status: string) => {
-  const icons = { approved: ShieldCheckIcon, pending: ClockIcon, supplement: AlertCircleIcon, rejected: XIcon }
+  const icons = { approved: ShieldCheckIcon, pending: ClockIcon, rejected: XIcon }
   return icons[status as keyof typeof icons] || InfoIcon
 }
 
@@ -739,7 +739,6 @@ const calculateAge = (dob: string) => {
 }
 .profile__admission-status-icon--approved { background: var(--color-success-100); color: var(--color-success-600); }
 .profile__admission-status-icon--pending { background: var(--color-warning-50); color: var(--color-warning-600); }
-.profile__admission-status-icon--supplement { background: var(--color-info-50); color: var(--color-info-600); }
 .profile__admission-status-icon--rejected { background: var(--color-error-50); color: var(--color-error-600); }
 .profile__admission-status-icon .icon { width: 24px; height: 24px; }
 

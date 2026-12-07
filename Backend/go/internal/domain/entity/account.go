@@ -33,25 +33,31 @@ type AccountRole struct {
 	ExpiresAt    *time.Time `json:"expires_at,omitempty" db:"expires_at"`
 }
 
+type Province struct {
+	Code string `json:"code" db:"province_code"`
+	Name string `json:"name" db:"province_name"`
+}
+
 // Session represents a user session
 type Session struct {
-	ID        uuid.UUID  `json:"id" db:"id"`
-	AccountID uuid.UUID  `json:"account_id" db:"account_id"`
-	TokenHash []byte     `json:"-" db:"token_hash"`
-	CreatedAt time.Time  `json:"created_at" db:"created_at"`
-	ExpiresAt time.Time  `json:"expires_at" db:"expires_at"`
-	RevokedAt *time.Time `json:"revoked_at,omitempty" db:"revoked_at"`
-	IPAddress *string    `json:"ip_address,omitempty" db:"ip_address"`
-	UserAgent *string    `json:"user_agent,omitempty" db:"user_agent"`
+	ID           uuid.UUID  `json:"id" db:"id"`
+	AccountID    uuid.UUID  `json:"account_id" db:"account_id"`
+	TokenHash    []byte     `json:"-" db:"token_hash"`
+	ProvinceCode *string    `json:"province_code,omitempty" db:"province_code"`
+	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
+	ExpiresAt    time.Time  `json:"expires_at" db:"expires_at"`
+	RevokedAt    *time.Time `json:"revoked_at,omitempty" db:"revoked_at"`
+	IPAddress    *string    `json:"ip_address,omitempty" db:"ip_address"`
+	UserAgent    *string    `json:"user_agent,omitempty" db:"user_agent"`
 }
 
 // Role represents a system role
 type Role struct {
-	RoleCode    string     `json:"role_code" db:"role_code"`
-	RoleName    string     `json:"role_name" db:"role_name"`
-	Scope       string     `json:"scope" db:"scope"`
-	Description *string    `json:"description,omitempty" db:"description"`
-	CreatedAt   time.Time  `json:"created_at" db:"created_at"`
+	RoleCode    string    `json:"role_code" db:"role_code"`
+	RoleName    string    `json:"role_name" db:"role_name"`
+	Scope       string    `json:"scope" db:"scope"`
+	Description *string   `json:"description,omitempty" db:"description"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at"`
 }
 
 // Permission represents a system permission

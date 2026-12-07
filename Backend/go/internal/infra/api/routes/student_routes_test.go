@@ -53,11 +53,13 @@ func TestStudentRoutesRequireStudentRole(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			accountID := uuid.New()
 			token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-				"sub":      accountID.String(),
-				"username": "test",
+				"sub":           accountID.String(),
+				"username":      "test",
+				"province_code": "HN",
 				"roles": []map[string]string{{
-					"role_code": test.role,
-					"scope":     "province",
+					"role_code":     test.role,
+					"scope":         "province",
+					"province_code": "HN",
 				}},
 			})
 			tokenString, err := token.SignedString([]byte("test-secret"))
@@ -91,10 +93,12 @@ func TestSchoolAdminRoutesRequireSchoolAdminRole(t *testing.T) {
 	} {
 		t.Run(test.role, func(t *testing.T) {
 			token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-				"sub": uuid.New().String(),
+				"sub":           uuid.New().String(),
+				"province_code": "HN",
 				"roles": []map[string]string{{
-					"role_code": test.role,
-					"scope":     "province",
+					"role_code":     test.role,
+					"scope":         "province",
+					"province_code": "HN",
 				}},
 			})
 			tokenString, err := token.SignedString([]byte("test-secret"))

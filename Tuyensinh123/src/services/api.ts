@@ -28,6 +28,12 @@ const refreshAccessToken = async (): Promise<void> => {
 export interface LoginRequest {
   username: string
   password: string
+  province_code: string
+}
+
+export interface ProvinceResponse {
+  code: string
+  name: string
 }
 
 export interface LoginResponse {
@@ -176,7 +182,6 @@ export interface SchoolDashboardStats {
   total_applications: number
   pending_review: number
   approved: number
-  need_supplement: number
   rejected: number
   remaining_quota: number
   total_quota: number
@@ -234,7 +239,14 @@ export interface SchoolClass {
   academic_year_id: string
   academic_year_name: string
   student_count: number
-  max_capacity: number
+}
+
+export interface SchoolClassStudent {
+  id: string
+  student_code: string
+  full_name: string
+  current_class_name?: string | null
+  current_school_name?: string | null
 }
 
 export interface SchoolEntranceExam {
@@ -554,6 +566,11 @@ const apiClient = createApiClient()
 
 // Auth API
 export const authApi = {
+  async listProvinces(): Promise<ProvinceResponse[]> {
+    const response = await apiClient.get<ProvinceResponse[]>('/auth/provinces')
+    return response.data
+  },
+
   // Login
   async login(credentials: LoginRequest): Promise<LoginResponse> {
     const response = await apiClient.post<LoginResponse>('/auth/login', credentials)
@@ -711,7 +728,7 @@ export const schoolAdminApi = {
     return response.data
   },
 
-  async updateApplicationStatus(id: string, data: { status: string; review_note?: string }): Promise<SchoolApplication> {
+  async updateApplicationStatus(id: string, data: { status: 'approved' | 'rejected'; review_note?: string }): Promise<SchoolApplication> {
     const response = await apiClient.put<SchoolApplication>(
       `/school-admin/applications/${encodeURIComponent(id)}/status`, data
     )
@@ -737,6 +754,11 @@ export const schoolAdminApi = {
 
   async listClasses(): Promise<SchoolClass[]> {
     const response = await apiClient.get<SchoolClass[]>('/school-admin/classes')
+    return response.data
+  },
+
+  async listClassStudents(): Promise<SchoolClassStudent[]> {
+    const response = await apiClient.get<SchoolClassStudent[]>('/school-admin/classes/students')
     return response.data
   },
 

@@ -53,10 +53,12 @@ func TestManagementAdminRoutesRequireMatchingRole(t *testing.T) {
 	} {
 		t.Run(test.path+"/"+test.role, func(t *testing.T) {
 			token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-				"sub": uuid.New().String(),
+				"sub":           uuid.New().String(),
+				"province_code": "HN",
 				"roles": []map[string]string{{
-					"role_code": test.role,
-					"scope":     "province",
+					"role_code":     test.role,
+					"scope":         "province",
+					"province_code": "HN",
 				}},
 			})
 			tokenString, err := token.SignedString([]byte("test-secret"))
@@ -71,5 +73,34 @@ func TestManagementAdminRoutesRequireMatchingRole(t *testing.T) {
 				t.Fatalf("status = %d, want %d", recorder.Code, test.wantStatus)
 			}
 		})
+	}
+}
+
+func TestManagementAdminRouteRejectsRoleFromAnotherProvince(t *testing.T) {
+	t.Setenv("JWT_SECRET", "test-secret")
+	e := echo.New()
+	api := e.Group("/api/v1")
+	RegisterManagementAdminRoutes(api, handlers.NewManagementAdminHandler(managementAdminUseCaseStub{}))
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub":           uuid.New().String(),
+		"province_code": "HCM",
+		"roles": []map[string]string{{
+			"role_code":     "province_admin",
+			"scope":         "province",
+			"province_code": "HN",
+		}},
+	})
+	tokenString, err := token.SignedString([]byte("test-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/province-admin/dashboard", nil)
+	request.Header.Set(echo.HeaderAuthorization, "Bearer "+tokenString)
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusForbidden)
 	}
 }

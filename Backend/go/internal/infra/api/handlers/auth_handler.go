@@ -3,8 +3,8 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/labstack/echo/v4"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 
 	"github.com/tuyensinhcap123/backend/internal/domain/entity"
 	"github.com/tuyensinhcap123/backend/internal/infra/api/dto"
@@ -30,10 +30,10 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	}
 
 	// Validate required fields
-	if req.Username == "" || req.Password == "" {
+	if req.Username == "" || req.Password == "" || req.ProvinceCode == "" {
 		return c.JSON(http.StatusBadRequest, dto.ErrorResponse{
 			Error:   "validation_error",
-			Message: "Username and password are required",
+			Message: "Username, password and province are required",
 		})
 	}
 
@@ -42,7 +42,7 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	userAgent := c.Request().UserAgent()
 
 	// Perform login
-	result, err := h.authUC.Login(c.Request().Context(), req.Username, req.Password, ipAddress, userAgent)
+	result, err := h.authUC.Login(c.Request().Context(), req.Username, req.Password, req.ProvinceCode, ipAddress, userAgent)
 	if err != nil {
 		switch err {
 		case auth_usecase.ErrInvalidCredentials:
@@ -60,6 +60,16 @@ func (h *AuthHandler) Login(c echo.Context) error {
 				Error:   "account_locked",
 				Message: "Account is locked",
 			})
+		case auth_usecase.ErrProvinceUnavailable:
+			return c.JSON(http.StatusBadRequest, dto.ErrorResponse{
+				Error:   "province_unavailable",
+				Message: "Selected province is unavailable",
+			})
+		case auth_usecase.ErrProvinceAccessDenied:
+			return c.JSON(http.StatusForbidden, dto.ErrorResponse{
+				Error:   "province_access_denied",
+				Message: "This account cannot access the selected province",
+			})
 		default:
 			return c.JSON(http.StatusInternalServerError, dto.ErrorResponse{
 				Error:   "internal_error",
@@ -76,6 +86,22 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		Account:      toAccountResponse(result.Account),
 	}
 
+	return c.JSON(http.StatusOK, response)
+}
+
+func (h *AuthHandler) ListProvinces(c echo.Context) error {
+	provinces, err := h.authUC.ListAvailableProvinces(c.Request().Context())
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, dto.ErrorResponse{
+			Error:   "internal_error",
+			Message: "Unable to load provinces",
+		})
+	}
+
+	response := make([]dto.ProvinceResponse, len(provinces))
+	for i, province := range provinces {
+		response[i] = dto.ProvinceResponse{Code: province.Code, Name: province.Name}
+	}
 	return c.JSON(http.StatusOK, response)
 }
 
@@ -107,6 +133,16 @@ func (h *AuthHandler) RefreshToken(c echo.Context) error {
 			return c.JSON(http.StatusForbidden, dto.ErrorResponse{
 				Error:   "account_disabled",
 				Message: "Account is disabled",
+			})
+		case auth_usecase.ErrProvinceUnavailable:
+			return c.JSON(http.StatusUnauthorized, dto.ErrorResponse{
+				Error:   "province_unavailable",
+				Message: "Selected province is unavailable; please sign in again",
+			})
+		case auth_usecase.ErrProvinceAccessDenied:
+			return c.JSON(http.StatusForbidden, dto.ErrorResponse{
+				Error:   "province_access_denied",
+				Message: "This account cannot access the selected province",
 			})
 		default:
 			return c.JSON(http.StatusInternalServerError, dto.ErrorResponse{

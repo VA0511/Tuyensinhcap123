@@ -169,7 +169,7 @@
           <div class="province-toolbar">
             <div class="province-search"><input v-model="applicationSearch" type="search" placeholder="Tìm mã hồ sơ, học sinh hoặc trường" aria-label="Tìm hồ sơ" /></div>
             <div class="province-filter">
-              <select v-model="applicationStatus" aria-label="Lọc trạng thái hồ sơ"><option value="">Tất cả trạng thái</option><option value="Chờ duyệt">Chờ duyệt</option><option value="Đã duyệt">Đã duyệt</option><option value="Cần bổ sung">Cần bổ sung</option><option value="Từ chối">Từ chối</option></select>
+              <select v-model="applicationStatus" aria-label="Lọc trạng thái hồ sơ"><option value="">Tất cả trạng thái</option><option value="Chờ duyệt">Chờ duyệt</option><option value="Đã duyệt">Đã duyệt</option><option value="Từ chối">Từ chối</option></select>
               <button type="button" class="province-primary" @click="exportApplications">Xuất danh sách</button>
             </div>
           </div>
@@ -223,7 +223,7 @@
             <label>Năm học<input v-model="provinceSettings.schoolYear" type="text" /></label>
             <label>Hạn nộp hồ sơ<input v-model="provinceSettings.deadline" type="date" /></label>
           </div>
-          <fieldset class="province-options"><legend>Quy tắc hệ thống</legend><label><input v-model="provinceSettings.allowSupplement" type="checkbox" /> Cho phép bổ sung hồ sơ sau nộp</label><label><input v-model="provinceSettings.requireReview" type="checkbox" /> Yêu cầu rà soát cấp sở trước công bố</label><label><input v-model="provinceSettings.autoNotify" type="checkbox" /> Tự động gửi thông báo thay đổi trạng thái</label></fieldset>
+          <fieldset class="province-options"><legend>Quy tắc hệ thống</legend><label><input v-model="provinceSettings.requireReview" type="checkbox" /> Yêu cầu rà soát cấp sở trước công bố</label><label><input v-model="provinceSettings.autoNotify" type="checkbox" /> Tự động gửi thông báo thay đổi trạng thái</label></fieldset>
           <div class="province-settings-actions"><button type="button" class="province-secondary" @click="resetProvinceSettings">Khôi phục</button><button type="button" class="province-primary" @click="saveProvinceSettings">Lưu cài đặt</button></div>
         </div>
       </section>
@@ -260,12 +260,14 @@ const schoolTypeSegments = computed(() => {
 const statusLabels: Record<string, string> = {
   draft: 'Bản nháp', published: 'Sắp mở', open: 'Đang mở', closed: 'Đã đóng',
   completed: 'Đã hoàn thành', cancelled: 'Đã hủy', submitted: 'Chờ duyệt',
-  under_review: 'Đang xử lý', needs_correction: 'Cần bổ sung', approved: 'Đã duyệt',
+  under_review: 'Đang xử lý', needs_correction: 'Đang xử lý', approved: 'Đã duyệt',
   rejected: 'Từ chối',
 }
 const statusClass = (status: string) => status === 'approved' || status === 'completed' || status === 'open'
-  ? 'open' : status === 'needs_correction' ? 'supplement'
-    : status === 'rejected' || status === 'cancelled' || status === 'closed' ? 'full' : 'submitted'
+  ? 'open'
+  : status === 'rejected' || status === 'cancelled' || status === 'closed'
+    ? 'full'
+    : 'submitted'
 const label = (status: string) => statusLabels[status] ?? status
 const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'
 const exams = ref<Array<{ id: string; name: string; date: string; quota: number; registered: number; status: string; statusClass: string }>>([])
@@ -298,7 +300,7 @@ const filteredProvinceReports = computed(() => provinceReports.value.filter(repo
   (!provinceReportPeriod.value || report.period === provinceReportPeriod.value) &&
   (!provinceReportSearch.value || `${report.id} ${report.title}`.toLowerCase().includes(provinceReportSearch.value.toLowerCase()))
 ))
-const provinceSettings = ref({ name: '', code: '', email: '', hotline: '', schoolYear: '', deadline: '', allowSupplement: false, requireReview: false, autoNotify: false })
+const provinceSettings = ref({ name: '', code: '', email: '', hotline: '', schoolYear: '', deadline: '', requireReview: false, autoNotify: false })
 const defaultProvinceSettings = { ...provinceSettings.value }
 
 const roleLabels: Record<string, string> = {

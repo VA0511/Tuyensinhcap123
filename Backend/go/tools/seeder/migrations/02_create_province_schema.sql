@@ -311,7 +311,7 @@ CREATE TABLE IF NOT EXISTS admissions.applications (
     CONSTRAINT applications_exam_student_unique UNIQUE (exam_id, student_id),
     CONSTRAINT applications_status_check
         CHECK (status IN (
-            'draft', 'submitted', 'under_review', 'needs_correction',
+            'draft', 'submitted', 'under_review',
             'approved', 'rejected', 'withdrawn'
         )),
     CONSTRAINT applications_review_fields_check
@@ -382,14 +382,14 @@ CREATE TABLE IF NOT EXISTS admissions.application_status_history (
     changed_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT application_history_to_status_check
         CHECK (to_status IN (
-            'draft', 'submitted', 'under_review', 'needs_correction',
+            'draft', 'submitted', 'under_review',
             'approved', 'rejected', 'withdrawn'
         )),
     CONSTRAINT application_history_from_status_check
         CHECK (
             from_status IS NULL
             OR from_status IN (
-                'draft', 'submitted', 'under_review', 'needs_correction',
+                'draft', 'submitted', 'under_review',
                 'approved', 'rejected', 'withdrawn'
             )
         )

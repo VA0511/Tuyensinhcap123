@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -18,15 +19,18 @@ import (
 )
 
 var (
-	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrAccountDisabled    = errors.New("account is disabled")
-	ErrTokenExpired       = errors.New("token expired")
-	ErrTokenInvalid       = errors.New("invalid token")
-	ErrAccountLocked      = errors.New("account is locked")
+	ErrInvalidCredentials   = errors.New("invalid credentials")
+	ErrAccountDisabled      = errors.New("account is disabled")
+	ErrTokenExpired         = errors.New("token expired")
+	ErrTokenInvalid         = errors.New("invalid token")
+	ErrAccountLocked        = errors.New("account is locked")
+	ErrProvinceUnavailable  = errors.New("selected province is unavailable")
+	ErrProvinceAccessDenied = errors.New("account has no role in the selected province")
 )
 
 type AuthUseCase interface {
-	Login(ctx context.Context, username, password, ipAddress, userAgent string) (*LoginResult, error)
+	Login(ctx context.Context, username, password, provinceCode, ipAddress, userAgent string) (*LoginResult, error)
+	ListAvailableProvinces(ctx context.Context) ([]entity.Province, error)
 	Logout(ctx context.Context, tokenHash []byte) error
 	RefreshToken(ctx context.Context, refreshToken string) (*LoginResult, error)
 	ValidateToken(ctx context.Context, tokenString string) (*entity.AccountWithRoles, error)
@@ -35,17 +39,18 @@ type AuthUseCase interface {
 }
 
 type LoginResult struct {
-	AccessToken  string               `json:"access_token"`
-	RefreshToken string               `json:"refresh_token"`
-	ExpiresIn    int64                `json:"expires_in"`
+	AccessToken  string                   `json:"access_token"`
+	RefreshToken string                   `json:"refresh_token"`
+	ExpiresIn    int64                    `json:"expires_in"`
 	Account      *entity.AccountWithRoles `json:"account"`
 }
 
 type authUseCase struct {
-	accountRepo repository.AccountRepository
-	sessionRepo repository.SessionRepository
-	jwtSecret   string
-	jwtExpiry   time.Duration
+	accountRepo   repository.AccountRepository
+	sessionRepo   repository.SessionRepository
+	jwtSecret     string
+	jwtExpiry     time.Duration
+	provinceCodes map[string]struct{}
 }
 
 func NewAuthUseCase(
@@ -53,16 +58,49 @@ func NewAuthUseCase(
 	sessionRepo repository.SessionRepository,
 	jwtSecret string,
 	jwtExpiry time.Duration,
+	availableProvinceCodes ...string,
 ) AuthUseCase {
+	provinceCodes := make(map[string]struct{}, len(availableProvinceCodes))
+	for _, code := range availableProvinceCodes {
+		provinceCodes[strings.ToUpper(strings.TrimSpace(code))] = struct{}{}
+	}
 	return &authUseCase{
-		accountRepo: accountRepo,
-		sessionRepo: sessionRepo,
-		jwtSecret:   jwtSecret,
-		jwtExpiry:   jwtExpiry,
+		accountRepo:   accountRepo,
+		sessionRepo:   sessionRepo,
+		jwtSecret:     jwtSecret,
+		jwtExpiry:     jwtExpiry,
+		provinceCodes: provinceCodes,
 	}
 }
 
-func (u *authUseCase) Login(ctx context.Context, username, password, ipAddress, userAgent string) (*LoginResult, error) {
+func (u *authUseCase) ListAvailableProvinces(ctx context.Context) ([]entity.Province, error) {
+	provinces, err := u.accountRepo.ListActiveProvinces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(u.provinceCodes) == 0 {
+		return provinces, nil
+	}
+
+	available := make([]entity.Province, 0, len(provinces))
+	for _, province := range provinces {
+		if _, ok := u.provinceCodes[strings.ToUpper(province.Code)]; ok {
+			available = append(available, province)
+		}
+	}
+	return available, nil
+}
+
+func (u *authUseCase) Login(ctx context.Context, username, password, provinceCode, ipAddress, userAgent string) (*LoginResult, error) {
+	provinceCode = strings.ToUpper(strings.TrimSpace(provinceCode))
+	available, err := u.isProvinceAvailable(ctx, provinceCode)
+	if err != nil {
+		return nil, err
+	}
+	if !available {
+		return nil, ErrProvinceUnavailable
+	}
+
 	// Get account by username
 	account, err := u.accountRepo.GetByUsername(ctx, username)
 	if err != nil {
@@ -90,9 +128,12 @@ func (u *authUseCase) Login(ctx context.Context, username, password, ipAddress, 
 	if err != nil {
 		return nil, err
 	}
+	if !hasProvinceAccess(roles, provinceCode) {
+		return nil, ErrProvinceAccessDenied
+	}
 
 	// Generate tokens
-	accessToken, err := u.generateAccessToken(account, roles)
+	accessToken, err := u.generateAccessToken(account, roles, provinceCode)
 	if err != nil {
 		return nil, err
 	}
@@ -108,11 +149,12 @@ func (u *authUseCase) Login(ctx context.Context, username, password, ipAddress, 
 
 	// Create session
 	session := &entity.Session{
-		AccountID: account.ID,
-		TokenHash: refreshTokenHash,
-		ExpiresAt: time.Now().Add(u.jwtExpiry),
-		IPAddress: &ipAddress,
-		UserAgent: &userAgent,
+		AccountID:    account.ID,
+		TokenHash:    refreshTokenHash,
+		ProvinceCode: &provinceCode,
+		ExpiresAt:    time.Now().Add(u.jwtExpiry),
+		IPAddress:    &ipAddress,
+		UserAgent:    &userAgent,
 	}
 	if err := u.sessionRepo.Create(ctx, session); err != nil {
 		log.Printf("DEBUG Login: session creation error: %v", err)
@@ -174,9 +216,22 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 	if err != nil {
 		return nil, err
 	}
+	if session.ProvinceCode == nil {
+		return nil, ErrProvinceUnavailable
+	}
+	available, err := u.isProvinceAvailable(ctx, *session.ProvinceCode)
+	if err != nil {
+		return nil, err
+	}
+	if !available {
+		return nil, ErrProvinceUnavailable
+	}
+	if !hasProvinceAccess(roles, *session.ProvinceCode) {
+		return nil, ErrProvinceAccessDenied
+	}
 
 	// Generate new access token
-	accessToken, err := u.generateAccessToken(account, roles)
+	accessToken, err := u.generateAccessToken(account, roles, *session.ProvinceCode)
 	if err != nil {
 		return nil, err
 	}
@@ -194,11 +249,12 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 	}
 
 	newSession := &entity.Session{
-		AccountID: account.ID,
-		TokenHash: newRefreshTokenHash,
-		ExpiresAt: time.Now().Add(u.jwtExpiry),
-		IPAddress: session.IPAddress,
-		UserAgent: session.UserAgent,
+		AccountID:    account.ID,
+		TokenHash:    newRefreshTokenHash,
+		ProvinceCode: session.ProvinceCode,
+		ExpiresAt:    time.Now().Add(u.jwtExpiry),
+		IPAddress:    session.IPAddress,
+		UserAgent:    session.UserAgent,
 	}
 	if err := u.sessionRepo.Create(ctx, newSession); err != nil {
 		return nil, err
@@ -272,6 +328,41 @@ func (u *authUseCase) ValidateToken(ctx context.Context, tokenString string) (*e
 	}, nil
 }
 
+func (u *authUseCase) isProvinceAvailable(ctx context.Context, provinceCode string) (bool, error) {
+	if provinceCode == "" {
+		return false, nil
+	}
+	if len(u.provinceCodes) > 0 {
+		if _, ok := u.provinceCodes[provinceCode]; !ok {
+			return false, nil
+		}
+	}
+	provinces, err := u.accountRepo.ListActiveProvinces(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, province := range provinces {
+		if strings.EqualFold(province.Code, provinceCode) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func hasProvinceAccess(roles []entity.AccountRole, provinceCode string) bool {
+	for _, role := range roles {
+		if role.Scope == entity.RoleScopeGlobal && role.RoleCode == entity.RoleSystemAdmin {
+			return true
+		}
+		if role.Scope == entity.RoleScopeProvince &&
+			role.ProvinceCode != nil &&
+			strings.EqualFold(*role.ProvinceCode, provinceCode) {
+			return true
+		}
+	}
+	return false
+}
+
 func (u *authUseCase) HashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
@@ -285,7 +376,7 @@ func (u *authUseCase) VerifyPassword(password, hash string) bool {
 	return err == nil
 }
 
-func (u *authUseCase) generateAccessToken(account *entity.Account, roles []entity.AccountRole) (string, error) {
+func (u *authUseCase) generateAccessToken(account *entity.Account, roles []entity.AccountRole, provinceCode string) (string, error) {
 	// Build role claims
 	roleClaims := make([]map[string]interface{}, len(roles))
 	for i, role := range roles {
@@ -297,12 +388,13 @@ func (u *authUseCase) generateAccessToken(account *entity.Account, roles []entit
 	}
 
 	claims := jwt.MapClaims{
-		"sub":   account.ID.String(),
-		"username": account.Username,
-		"roles": roleClaims,
-		"iat":   time.Now().Unix(),
-		"exp":   time.Now().Add(u.jwtExpiry).Unix(),
-		"type":  "access",
+		"sub":           account.ID.String(),
+		"username":      account.Username,
+		"province_code": provinceCode,
+		"roles":         roleClaims,
+		"iat":           time.Now().Unix(),
+		"exp":           time.Now().Add(u.jwtExpiry).Unix(),
+		"type":          "access",
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

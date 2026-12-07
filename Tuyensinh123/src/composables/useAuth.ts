@@ -19,12 +19,12 @@ export const useAuthStore = defineStore('auth', () => {
   const hasScope = (scope: string) => roles.value.some(r => r.scope === scope)
 
   // Actions
-  const login = async (username: string, password: string): Promise<boolean> => {
+  const login = async (username: string, password: string, provinceCode: string): Promise<boolean> => {
     loading.value = true
     error.value = null
 
     try {
-      const response = await authApi.login({ username, password })
+      const response = await authApi.login({ username, password, province_code: provinceCode })
 
       // Store tokens
       setTokens(response.access_token, response.refresh_token)

@@ -238,7 +238,6 @@
               <legend>Quy tắc xử lý</legend>
               <label><input v-model="departmentSettings.autoNotify" type="checkbox" /> Tự động gửi thông báo khi hồ sơ đổi trạng thái</label>
               <label><input v-model="departmentSettings.requireReview" type="checkbox" /> Bắt buộc rà soát trước khi duyệt</label>
-              <label><input v-model="departmentSettings.allowSupplement" type="checkbox" /> Cho phép phụ huynh bổ sung hồ sơ</label>
             </fieldset>
             <div class="department-settings-actions"><button type="button" class="department-secondary" @click="resetSettings">Khôi phục</button><button type="button" class="department-primary" @click="saveSettings">Lưu cài đặt</button></div>
           </div>
@@ -333,7 +332,7 @@ const filteredManagedSchools = computed(() => managedSchools.value.filter(school
   !schoolSearch.value || `${school.code} ${school.name}`.toLowerCase().includes(schoolSearch.value.toLowerCase())
 ))
 
-const departmentSettings = ref({ name: '', code: '', email: '', deadline: '', autoNotify: false, requireReview: false, allowSupplement: false })
+const departmentSettings = ref({ name: '', code: '', email: '', deadline: '', autoNotify: false, requireReview: false })
 const defaultDepartmentSettings = { ...departmentSettings.value }
 
 const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'

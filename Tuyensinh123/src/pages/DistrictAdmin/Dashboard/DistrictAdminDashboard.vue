@@ -267,7 +267,6 @@ const applicationStatusLabel = (status: string) => ({
   submitted: 'Chờ duyệt',
   under_review: 'Đang xử lý',
   approved: 'Đã duyệt',
-  needs_correction: 'Cần bổ sung',
   rejected: 'Từ chối',
 }[status] ?? status)
 const examStatusLabel = (status: string) => ({

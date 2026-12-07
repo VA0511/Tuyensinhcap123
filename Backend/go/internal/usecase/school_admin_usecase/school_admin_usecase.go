@@ -44,6 +44,7 @@ type SchoolAdminUseCase interface {
 
 	// Classes
 	ListClasses(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClass, error)
+	ListClassStudents(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClassStudent, error)
 	AssignStudentToClass(ctx context.Context, schoolID, studentID, classID uuid.UUID) error
 
 	// Entrance Exams
@@ -127,15 +128,11 @@ func (u *schoolAdminUseCase) GetApplication(ctx context.Context, schoolID, appli
 
 func (u *schoolAdminUseCase) UpdateApplicationStatus(ctx context.Context, schoolID uuid.UUID, input UpdateApplicationStatusInput) (*entity.SchoolApplication, error) {
 	validStatuses := map[string]bool{
-		"approved":   true,
-		"rejected":   true,
-		"supplement": true,
+		"approved": true,
+		"rejected": true,
 	}
 	if !validStatuses[input.Status] {
 		return nil, ErrInvalidStatus
-	}
-	if input.Status == "supplement" {
-		input.Status = "needs_correction"
 	}
 	return u.studentRepo.UpdateApplicationStatus(ctx, schoolID, input.ApplicationID, input.AccountID, input.Status, input.ReviewNote)
 }
@@ -164,6 +161,10 @@ func (u *schoolAdminUseCase) UpdateQuota(ctx context.Context, schoolID uuid.UUID
 
 func (u *schoolAdminUseCase) ListClasses(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClass, error) {
 	return u.studentRepo.ListSchoolClasses(ctx, schoolID)
+}
+
+func (u *schoolAdminUseCase) ListClassStudents(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClassStudent, error) {
+	return u.studentRepo.ListSchoolClassStudents(ctx, schoolID)
 }
 
 func (u *schoolAdminUseCase) AssignStudentToClass(ctx context.Context, schoolID, studentID, classID uuid.UUID) error {

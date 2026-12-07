@@ -48,7 +48,7 @@ const toApplication = (application: StudentApplication): Application => {
     draft: { status: 'pending', label: 'Bản nháp' },
     submitted: { status: 'pending', label: 'Đã nộp' },
     under_review: { status: 'pending', label: 'Đang xử lý' },
-    needs_correction: { status: 'supplement', label: 'Cần bổ sung' },
+    needs_correction: { status: 'pending', label: 'Đang xử lý' },
     approved: { status: 'approved', label: 'Đã duyệt' },
     rejected: { status: 'rejected', label: 'Từ chối' },
     withdrawn: { status: 'rejected', label: 'Đã rút' }
@@ -121,7 +121,6 @@ onMounted(async () => {
 const statusConfig: Record<string, { variant: 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand'; label: string }> = {
   approved: { variant: 'success', label: 'Đã duyệt' },
   pending: { variant: 'warning', label: 'Đang xử lý' },
-  supplement: { variant: 'info', label: 'Bổ sung hồ sơ' },
   rejected: { variant: 'error', label: 'Từ chối' }
 }
 

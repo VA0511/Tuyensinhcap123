@@ -3,11 +3,12 @@ package middleware
 import (
 	"strings"
 
-	"github.com/labstack/echo/v4"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 
 	"github.com/tuyensinhcap123/backend/internal/infra/api/dto"
+	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 )
 
 // AuthConfig holds the configuration for auth middleware
@@ -106,6 +107,13 @@ func JWTAuth(config AuthConfig) echo.MiddlewareFunc {
 
 			// Extract username
 			username, _ := claims["username"].(string)
+			provinceCode, _ := claims["province_code"].(string)
+			if provinceCode == "" {
+				return c.JSON(401, dto.ErrorResponse{
+					Error:   "invalid_token",
+					Message: "Missing province in token",
+				})
+			}
 
 			// Extract roles
 			roles := []dto.RoleResponse{}
@@ -131,7 +139,9 @@ func JWTAuth(config AuthConfig) echo.MiddlewareFunc {
 			c.Set("account_id", accountID)
 			c.Set("username", username)
 			c.Set("roles", roles)
+			c.Set("province_code", provinceCode)
 			c.Set("token", tokenString)
+			c.SetRequest(c.Request().WithContext(postgresql.WithProvinceCode(c.Request().Context(), provinceCode)))
 
 			// Create account response for convenience
 			account := &dto.AccountResponse{
@@ -159,9 +169,11 @@ func RequireRole(roleCode string, scope ...string) echo.MiddlewareFunc {
 			}
 
 			hasRole := false
+			provinceCode, _ := c.Get("province_code").(string)
 			for _, role := range roles {
 				if role.RoleCode == roleCode {
-					if len(scope) == 0 || (len(scope) > 0 && role.Scope == scope[0]) {
+					if (len(scope) == 0 || role.Scope == scope[0]) &&
+						roleMatchesProvince(role, provinceCode) {
 						hasRole = true
 						break
 					}
@@ -193,9 +205,10 @@ func RequireAnyRole(roleCodes ...string) echo.MiddlewareFunc {
 			}
 
 			hasRole := false
+			provinceCode, _ := c.Get("province_code").(string)
 			for _, role := range roles {
 				for _, requiredRole := range roleCodes {
-					if role.RoleCode == requiredRole {
+					if role.RoleCode == requiredRole && roleMatchesProvince(role, provinceCode) {
 						hasRole = true
 						break
 					}
@@ -230,8 +243,9 @@ func RequireScope(scope string) echo.MiddlewareFunc {
 			}
 
 			hasScope := false
+			provinceCode, _ := c.Get("province_code").(string)
 			for _, role := range roles {
-				if role.Scope == scope {
+				if role.Scope == scope && roleMatchesProvince(role, provinceCode) {
 					hasScope = true
 					break
 				}
@@ -247,4 +261,13 @@ func RequireScope(scope string) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+func roleMatchesProvince(role dto.RoleResponse, provinceCode string) bool {
+	if role.Scope == "global" {
+		return true
+	}
+	return role.Scope == "province" &&
+		role.ProvinceCode != nil &&
+		strings.EqualFold(*role.ProvinceCode, provinceCode)
 }

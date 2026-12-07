@@ -19,6 +19,7 @@ func RegisterAuthRoutes(
 
 	// Public routes
 	auth := api.Group("/auth")
+	auth.GET("/provinces", authHandler.ListProvinces)
 	auth.POST("/login", authHandler.Login)
 	auth.POST("/refresh", authHandler.RefreshToken)
 	auth.POST("/logout", authHandler.Logout)
@@ -86,6 +87,7 @@ func RegisterSchoolAdminRoutes(api *echo.Group, schoolAdminHandler *handlers.Sch
 	schoolAdmin.GET("/quotas", schoolAdminHandler.ListQuotas)
 	schoolAdmin.PUT("/quotas/:examId/:programCode", schoolAdminHandler.UpdateQuota)
 	schoolAdmin.GET("/classes", schoolAdminHandler.ListClasses)
+	schoolAdmin.GET("/classes/students", schoolAdminHandler.ListClassStudents)
 	schoolAdmin.POST("/classes/assign", schoolAdminHandler.AssignStudentToClass)
 	schoolAdmin.GET("/entrance-exams", schoolAdminHandler.ListEntranceExams)
 	schoolAdmin.GET("/announcements", schoolAdminHandler.ListAnnouncements)

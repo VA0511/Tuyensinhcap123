@@ -236,8 +236,7 @@ const getStatusConfig = (status: string) => {
   const configs: Record<string, { variant: 'success' | 'error' | 'warning' | 'info' | 'neutral'; icon: Component; label: string }> = {
     approved: { variant: 'success', icon: ShieldCheckIcon, label: 'Trúng tuyển' },
     rejected: { variant: 'error', icon: XIcon, label: 'Không trúng tuyển' },
-    pending: { variant: 'warning', icon: ClockIcon, label: 'Đang xét duyệt' },
-    supplement: { variant: 'info', icon: AlertCircleIcon, label: 'Bổ sung hồ sơ' }
+    pending: { variant: 'warning', icon: ClockIcon, label: 'Đang xét duyệt' }
   }
   return configs[status] || { variant: 'neutral', icon: InfoIcon, label: status }
 }

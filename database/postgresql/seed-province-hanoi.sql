@@ -1,13 +1,48 @@
 -- Fictional development data for Hanoi_testdb.
 -- Run after province-template.sql and seed-central.sql.
--- This file contains no national ID numbers or login credentials.
+-- All people are fictional; no government identifiers or credentials are included.
 
 BEGIN;
+
+DELETE FROM admissions.local_account_assignments
+WHERE account_id IN (
+    '20000000-0000-4000-8000-000000000001',
+    '20000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000004',
+    '20000000-0000-4000-8000-000000000005',
+    '20000000-0000-4000-8000-000000000006',
+    '20000000-0000-4000-8000-000000000007',
+    '20000000-0000-4000-8000-000000000008',
+    '30000000-0000-4000-8000-000000000009',
+    '30000000-0000-4000-8000-000000000010',
+    '30000000-0000-4000-8000-000000000011',
+    '30000000-0000-4000-8000-000000000012',
+    '30000000-0000-4000-8000-000000000013',
+    '30000000-0000-4000-8000-000000000014'
+);
+
+DELETE FROM admissions.report_runs
+WHERE id IN (
+    'a4000000-0000-4000-8000-000000000001',
+    'a4000000-0000-4000-8000-000000000002',
+    'a4000000-0000-4000-8000-000000000003',
+    'a4000000-0000-4000-8000-000000000004'
+);
+
+DELETE FROM admissions.notifications
+WHERE id IN (
+    'a3000000-0000-4000-8000-000000000007',
+    'a3000000-0000-4000-8000-000000000009'
+);
+
+DELETE FROM admissions.system_settings
+WHERE setting_key = 'seed_dataset';
 
 INSERT INTO admissions.departments (id, department_code, department_name)
 VALUES (
     '10000000-0000-4000-8000-000000000001',
-    'HN-EDU', 'Sở Giáo dục và Đào tạo Hà Nội (mẫu)'
+    'HN-EDU', 'Sở Giáo dục và Đào tạo Hà Nội'
 )
 ON CONFLICT (department_code) DO UPDATE SET
     department_name = EXCLUDED.department_name,
@@ -17,7 +52,17 @@ ON CONFLICT (department_code) DO UPDATE SET
 INSERT INTO admissions.districts (id, district_code, district_name)
 VALUES (
     '10000000-0000-4000-8000-000000000002',
-    'HN-BA-DINH', 'Quận Ba Đình (mẫu)'
+    'HN-BA-DINH', 'Quận Ba Đình'
+)
+ON CONFLICT (district_code) DO UPDATE SET
+    district_name = EXCLUDED.district_name,
+    is_active = TRUE,
+    updated_at = NOW();
+
+INSERT INTO admissions.districts (id, district_code, district_name)
+VALUES (
+    '10000000-0000-4000-8000-000000000005',
+    'HN-CAU-GIAY', 'Quận Cầu Giấy'
 )
 ON CONFLICT (district_code) DO UPDATE SET
     district_name = EXCLUDED.district_name,
@@ -50,16 +95,26 @@ VALUES
     (
         '10000000-0000-4000-8000-000000000003',
         '10000000-0000-4000-8000-000000000002',
-        'HN-SCH-001', 'Trường THCS Ba Đình (mẫu)', 'lower_secondary',
-        'Địa chỉ dữ liệu mẫu, Ba Đình, Hà Nội',
-        'thcs.badinh@example.invalid', '0000000001'
+        'HN-SCH-001', 'Trường THCS Ba Đình', 'lower_secondary',
+        'Quận Ba Đình, Hà Nội', NULL, NULL
     ),
     (
         '10000000-0000-4000-8000-000000000004',
         '10000000-0000-4000-8000-000000000002',
-        'HN-SCH-002', 'Trường THPT Ba Đình (mẫu)', 'upper_secondary',
-        'Địa chỉ dữ liệu mẫu, Ba Đình, Hà Nội',
-        'thpt.badinh@example.invalid', '0000000002'
+        'HN-SCH-002', 'Trường THPT Phan Đình Phùng', 'upper_secondary',
+        'Quận Ba Đình, Hà Nội', NULL, NULL
+    ),
+    (
+        '10000000-0000-4000-8000-000000000006',
+        '10000000-0000-4000-8000-000000000005',
+        'HN-SCH-003', 'Trường THCS Nghĩa Tân', 'lower_secondary',
+        'Quận Cầu Giấy, Hà Nội', NULL, NULL
+    ),
+    (
+        '10000000-0000-4000-8000-000000000007',
+        '10000000-0000-4000-8000-000000000005',
+        'HN-SCH-004', 'Trường THPT Cầu Giấy', 'upper_secondary',
+        'Quận Cầu Giấy, Hà Nội', NULL, NULL
     )
 ON CONFLICT (school_code) DO UPDATE SET
     district_id = EXCLUDED.district_id,
@@ -71,25 +126,6 @@ ON CONFLICT (school_code) DO UPDATE SET
     is_active = TRUE,
     updated_at = NOW();
 
--- Seed account IDs match disabled placeholder accounts in the central database.
-INSERT INTO admissions.local_account_assignments (
-    account_id, role_code, department_id, is_active
-)
-VALUES (
-    '20000000-0000-4000-8000-000000000003',
-    'department_admin', '10000000-0000-4000-8000-000000000001', FALSE
-)
-ON CONFLICT DO NOTHING;
-
-INSERT INTO admissions.local_account_assignments (
-    account_id, role_code, district_id, is_active
-)
-VALUES (
-    '20000000-0000-4000-8000-000000000004',
-    'district_admin', '10000000-0000-4000-8000-000000000002', FALSE
-)
-ON CONFLICT DO NOTHING;
-
 INSERT INTO admissions.local_account_assignments (
     account_id, role_code, district_id, is_active
 )
@@ -99,41 +135,20 @@ VALUES (
 )
 ON CONFLICT DO NOTHING;
 
-INSERT INTO admissions.local_account_assignments (
-    account_id, role_code, school_id, is_active
-)
-VALUES
-    (
-        '20000000-0000-4000-8000-000000000005',
-        'school_admin', '10000000-0000-4000-8000-000000000004', FALSE
-    ),
-    (
-        '20000000-0000-4000-8000-000000000006',
-        'teacher', '10000000-0000-4000-8000-000000000004', FALSE
-    )
-ON CONFLICT DO NOTHING;
-
--- Test account local assignments (match test accounts in seed-central.sql)
+-- Active development accounts are assigned to the matching provincial units.
 UPDATE admissions.local_account_assignments
-SET is_active = CASE account_id
-        WHEN '20000000-0000-4000-8000-000000000002' THEN FALSE
-        ELSE TRUE
-    END,
+SET is_active = TRUE,
     department_id = NULL,
     district_id = NULL,
     school_id = NULL
 WHERE role_code = 'province_admin'
-  AND account_id IN (
-      '20000000-0000-4000-8000-000000000002',
-      '30000000-0000-4000-8000-000000000002'
-  );
+  AND account_id = '30000000-0000-4000-8000-000000000002';
 
 INSERT INTO admissions.local_account_assignments (
     account_id, role_code, is_active
 )
 SELECT account_id, 'province_admin', is_active
 FROM (VALUES
-    ('20000000-0000-4000-8000-000000000002'::UUID, FALSE),
     ('30000000-0000-4000-8000-000000000002'::UUID, TRUE)
 ) AS seeded_assignments(account_id, is_active)
 WHERE NOT EXISTS (
@@ -212,6 +227,21 @@ WHERE account_id IN (
 )
   AND role_code IN ('parent', 'student');
 
+UPDATE admissions.applications
+SET student_id = '30000000-0000-4000-8000-000000000001'
+WHERE id = '60000000-0000-4000-8000-000000000001'
+  AND student_id = '40000000-0000-4000-8000-000000000001';
+
+DELETE FROM admissions.students
+WHERE id = '40000000-0000-4000-8000-000000000001'
+  AND student_code = 'HN-2026-TEST1';
+
+DELETE FROM admissions.student_guardians
+WHERE guardian_id = '50000000-0000-4000-8000-000000000001';
+
+DELETE FROM admissions.guardians
+WHERE id = '50000000-0000-4000-8000-000000000001';
+
 INSERT INTO admissions.students (
     id, account_id, student_code, first_name, last_name, date_of_birth,
     gender, current_school_id, address
@@ -219,25 +249,17 @@ INSERT INTO admissions.students (
 VALUES
     (
         '30000000-0000-4000-8000-000000000001',
-        '20000000-0000-4000-8000-000000000008',
-        'HN-2026-0001', 'An', 'Nguyễn', DATE '2012-04-15',
+        '30000000-0000-4000-8000-000000000006',
+        'HN-2026-0001', 'Minh An', 'Nguyễn', DATE '2012-04-15',
         'female', '10000000-0000-4000-8000-000000000003',
-        'Địa chỉ dữ liệu mẫu, Ba Đình, Hà Nội'
+        'Quận Ba Đình, Hà Nội'
     ),
     (
         '30000000-0000-4000-8000-000000000002',
         NULL,
-        'HN-2026-0002', 'Bình', 'Trần', DATE '2012-09-22',
+        'HN-2026-0002', 'Minh Bình', 'Nguyễn', DATE '2012-09-22',
         'male', '10000000-0000-4000-8000-000000000003',
-        'Địa chỉ dữ liệu mẫu, Ba Đình, Hà Nội'
-    ),
-    -- Test student linked to test_student account
-    (
-        '40000000-0000-4000-8000-000000000001',
-        '30000000-0000-4000-8000-000000000006',
-        'HN-2026-TEST1', 'Test', 'Student', DATE '2012-01-15',
-        'male', '10000000-0000-4000-8000-000000000003',
-        'Địa chỉ test, Ba Đình, Hà Nội'
+        'Quận Ba Đình, Hà Nội'
     )
 ON CONFLICT (id) DO UPDATE SET
     account_id = EXCLUDED.account_id,
@@ -251,36 +273,20 @@ ON CONFLICT (id) DO UPDATE SET
     status = 'active',
     updated_at = NOW();
 
-INSERT INTO admissions.guardians (id, account_id, full_name, phone, email)
+INSERT INTO admissions.guardians (
+    id, account_id, full_name, phone, email, occupation, address, relationship
+)
 VALUES (
     '40000000-0000-4000-8000-000000000001',
-    '20000000-0000-4000-8000-000000000007',
-    'Mai Lê (phụ huynh mẫu)', '0900000000', 'parent@example.invalid'
-)
-ON CONFLICT (id) DO UPDATE SET
-    account_id = EXCLUDED.account_id,
-    full_name = EXCLUDED.full_name,
-    phone = EXCLUDED.phone,
-    email = EXCLUDED.email,
-    relationship = EXCLUDED.relationship,
-    updated_at = NOW();
-
--- Test guardian linked to test_parent account
-INSERT INTO admissions.guardians (
-    id, account_id, full_name, phone, email, id_number, occupation, address, relationship
-)
-VALUES (
-    '50000000-0000-4000-8000-000000000001',
     '30000000-0000-4000-8000-000000000005',
-    'Test Parent Guardian', '0000000001', 'test-parent@example.invalid',
-    NULL, 'Engineer', 'Địa chỉ test, Ba Đình, Hà Nội', 'father'
+    'Nguyễn Thị Lan', NULL, 'phu.huynh@example.invalid',
+    'Kế toán', 'Quận Ba Đình, Hà Nội', 'mother'
 )
 ON CONFLICT (id) DO UPDATE SET
     account_id = EXCLUDED.account_id,
     full_name = EXCLUDED.full_name,
     phone = EXCLUDED.phone,
     email = EXCLUDED.email,
-    id_number = NULL,
     occupation = EXCLUDED.occupation,
     address = EXCLUDED.address,
     relationship = EXCLUDED.relationship,
@@ -297,15 +303,6 @@ VALUES
     (
         '30000000-0000-4000-8000-000000000002',
         '40000000-0000-4000-8000-000000000001', TRUE
-    ),
-    -- Link test guardian to test student
-    (
-        '40000000-0000-4000-8000-000000000001',
-        '50000000-0000-4000-8000-000000000001', TRUE
-    ),
-    (
-        '30000000-0000-4000-8000-000000000002',
-        '50000000-0000-4000-8000-000000000001', FALSE
     )
 ON CONFLICT (student_id, guardian_id) DO UPDATE SET
     is_primary = EXCLUDED.is_primary;
@@ -317,7 +314,7 @@ INSERT INTO admissions.entrance_exams (
 VALUES (
     '50000000-0000-4000-8000-000000000001',
     '11000000-0000-4000-8000-000000000001',
-    'HN-THPT-2027', 'Kỳ thi tuyển sinh lớp 10 Hà Nội (dữ liệu mẫu)',
+    'HN-THPT-2027', 'Kỳ thi tuyển sinh lớp 10 thành phố Hà Nội năm học 2026-2027',
     TIMESTAMPTZ '2026-11-01 00:00:00+07',
     TIMESTAMPTZ '2027-03-31 23:59:59+07',
     DATE '2027-06-05', 'open',
@@ -339,7 +336,7 @@ INSERT INTO admissions.department_quotas (
 VALUES (
     '50000000-0000-4000-8000-000000000001',
     '10000000-0000-4000-8000-000000000001',
-    'GRADE-10', 'Tuyển sinh lớp 10', 120, 1
+    'GRADE-10', 'Tuyển sinh lớp 10', 300, 1
 )
 ON CONFLICT (exam_id, department_id, program_code) DO UPDATE SET
     program_name = EXCLUDED.program_name,
@@ -353,7 +350,21 @@ INSERT INTO admissions.school_quotas (
 VALUES (
     '50000000-0000-4000-8000-000000000001',
     '10000000-0000-4000-8000-000000000004',
-    'GRADE-10', 'Tuyển sinh lớp 10', 50, 1
+    'GRADE-10', 'Tuyển sinh lớp 10', 120, 1
+)
+ON CONFLICT (exam_id, school_id, program_code) DO UPDATE SET
+    program_name = EXCLUDED.program_name,
+    allocated_seats = EXCLUDED.allocated_seats,
+    used_seats = EXCLUDED.used_seats,
+    updated_at = NOW();
+
+INSERT INTO admissions.school_quotas (
+    exam_id, school_id, program_code, program_name, allocated_seats, used_seats
+)
+VALUES (
+    '50000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000007',
+    'GRADE-10', 'Tuyển sinh lớp 10', 100, 0
 )
 ON CONFLICT (exam_id, school_id, program_code) DO UPDATE SET
     program_name = EXCLUDED.program_name,
@@ -370,13 +381,13 @@ VALUES
         '60000000-0000-4000-8000-000000000001',
         'HN-APP-2027-0001',
         '50000000-0000-4000-8000-000000000001',
-        '40000000-0000-4000-8000-000000000001',
+        '30000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000005',
-        'Trường THCS Ba Đình (mẫu)',
+        'Trường THCS Ba Đình',
         'approved', TIMESTAMPTZ '2026-11-20 09:00:00+07',
         '30000000-0000-4000-8000-000000000003',
         TIMESTAMPTZ '2026-11-22 11:00:00+07',
-        'Hồ sơ mẫu đã được duyệt'
+        'Hồ sơ đủ điều kiện xét tuyển.'
     ),
     (
         '60000000-0000-4000-8000-000000000002',
@@ -384,11 +395,11 @@ VALUES
         '50000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000002',
         '30000000-0000-4000-8000-000000000005',
-        'Trường THCS Ba Đình (mẫu)',
+        'Trường THCS Ba Đình',
         'under_review', TIMESTAMPTZ '2026-11-21 10:00:00+07',
         '30000000-0000-4000-8000-000000000003',
         TIMESTAMPTZ '2026-11-23 11:00:00+07',
-        'Hồ sơ mẫu đang được kiểm tra'
+        'Đang đối chiếu thông tin học tập.'
     )
 ON CONFLICT (id) DO UPDATE SET
     application_no = EXCLUDED.application_no,
@@ -413,9 +424,19 @@ VALUES
         1, '10000000-0000-4000-8000-000000000004', 'GRADE-10'
     ),
     (
+        '70000000-0000-4000-8000-000000000003',
+        '60000000-0000-4000-8000-000000000001',
+        2, '10000000-0000-4000-8000-000000000007', 'GRADE-10'
+    ),
+    (
         '70000000-0000-4000-8000-000000000002',
         '60000000-0000-4000-8000-000000000002',
         1, '10000000-0000-4000-8000-000000000004', 'GRADE-10'
+    ),
+    (
+        '70000000-0000-4000-8000-000000000004',
+        '60000000-0000-4000-8000-000000000002',
+        2, '10000000-0000-4000-8000-000000000007', 'GRADE-10'
     )
 ON CONFLICT (application_id, choice_number) DO UPDATE SET
     school_id = EXCLUDED.school_id,
@@ -436,31 +457,31 @@ FROM (VALUES
         '60000000-0000-4000-8000-000000000001'::UUID,
         NULL::VARCHAR(24), 'submitted'::VARCHAR(24),
         '30000000-0000-4000-8000-000000000005'::UUID,
-        'Phụ huynh gửi hồ sơ mẫu', TIMESTAMPTZ '2026-11-20 09:00:00+07'
+        'Phụ huynh đã nộp hồ sơ trực tuyến.', TIMESTAMPTZ '2026-11-20 09:00:00+07'
     ),
     (
         '60000000-0000-4000-8000-000000000002'::UUID,
         NULL::VARCHAR(24), 'submitted'::VARCHAR(24),
         '30000000-0000-4000-8000-000000000005'::UUID,
-        'Phụ huynh gửi hồ sơ mẫu', TIMESTAMPTZ '2026-11-21 10:00:00+07'
+        'Phụ huynh đã nộp hồ sơ trực tuyến.', TIMESTAMPTZ '2026-11-21 10:00:00+07'
     ),
     (
         '60000000-0000-4000-8000-000000000002'::UUID,
         'submitted'::VARCHAR(24), 'under_review'::VARCHAR(24),
         '30000000-0000-4000-8000-000000000003'::UUID,
-        'Bắt đầu kiểm tra hồ sơ mẫu', TIMESTAMPTZ '2026-11-23 11:00:00+07'
+        'Nhà trường đang đối chiếu hồ sơ.', TIMESTAMPTZ '2026-11-23 11:00:00+07'
     ),
     (
         '60000000-0000-4000-8000-000000000001'::UUID,
         'submitted'::VARCHAR(24), 'under_review'::VARCHAR(24),
         '30000000-0000-4000-8000-000000000003'::UUID,
-        'Bắt đầu kiểm tra hồ sơ mẫu', TIMESTAMPTZ '2026-11-21 09:00:00+07'
+        'Nhà trường bắt đầu rà soát hồ sơ.', TIMESTAMPTZ '2026-11-21 09:00:00+07'
     ),
     (
         '60000000-0000-4000-8000-000000000001'::UUID,
         'under_review'::VARCHAR(24), 'approved'::VARCHAR(24),
         '30000000-0000-4000-8000-000000000003'::UUID,
-        'Hồ sơ mẫu đã được duyệt', TIMESTAMPTZ '2026-11-22 11:00:00+07'
+        'Hồ sơ đáp ứng điều kiện tuyển sinh.', TIMESTAMPTZ '2026-11-22 11:00:00+07'
     )
 ) AS seed(application_id, from_status, to_status, changed_by_account_id, note, changed_at)
 WHERE NOT EXISTS (
@@ -479,8 +500,8 @@ INSERT INTO admissions.admission_results (
 )
 VALUES
     (
-        '60000000-0000-4000-8000-000000000001', 'admitted', 8.50, 0.50, 9.00,
-        'thi_tuyen_sinh', 'doi_tuong_khuyen_khich',
+        '60000000-0000-4000-8000-000000000001', 'admitted', 8.50, 0.00, 8.50,
+        'thi_tuyen_sinh', 'khong_uu_tien',
         '10000000-0000-4000-8000-000000000004', 'GRADE-10',
         TIMESTAMPTZ '2026-11-25 08:00:00+07'
     ),
@@ -505,7 +526,7 @@ VALUES (
     '90000000-0000-4000-8000-000000000001',
     '10000000-0000-4000-8000-000000000003',
     '11000000-0000-4000-8000-000000000001',
-    '9A', 'Lớp 9A (mẫu)', 9
+    '9A', 'Lớp 9A', 9
 )
 ON CONFLICT (school_id, academic_year_id, class_code) DO UPDATE SET
     class_name = EXCLUDED.class_name,
@@ -519,8 +540,56 @@ VALUES (
     '90000000-0000-4000-8000-000000000002',
     '10000000-0000-4000-8000-000000000004',
     '11000000-0000-4000-8000-000000000001',
-    '10A', 'Lớp 10A (mẫu)', 10
+    '10A', 'Lớp 10A', 10
 )
+ON CONFLICT (school_id, academic_year_id, class_code) DO UPDATE SET
+    class_name = EXCLUDED.class_name,
+    grade_level = EXCLUDED.grade_level,
+    updated_at = NOW();
+
+INSERT INTO admissions.classes (
+    id, school_id, academic_year_id, class_code, class_name, grade_level
+)
+VALUES
+    (
+        '90000000-0000-4000-8000-000000000005',
+        '10000000-0000-4000-8000-000000000004',
+        '11000000-0000-4000-8000-000000000001',
+        '10B', 'Lớp 10B', 10
+    ),
+    (
+        '90000000-0000-4000-8000-000000000006',
+        '10000000-0000-4000-8000-000000000004',
+        '11000000-0000-4000-8000-000000000001',
+        '11A', 'Lớp 11A', 11
+    ),
+    (
+        '90000000-0000-4000-8000-000000000007',
+        '10000000-0000-4000-8000-000000000004',
+        '11000000-0000-4000-8000-000000000001',
+        '12A', 'Lớp 12A', 12
+    )
+ON CONFLICT (school_id, academic_year_id, class_code) DO UPDATE SET
+    class_name = EXCLUDED.class_name,
+    grade_level = EXCLUDED.grade_level,
+    updated_at = NOW();
+
+INSERT INTO admissions.classes (
+    id, school_id, academic_year_id, class_code, class_name, grade_level
+)
+VALUES
+    (
+        '90000000-0000-4000-8000-000000000003',
+        '10000000-0000-4000-8000-000000000006',
+        '11000000-0000-4000-8000-000000000001',
+        '9A', 'Lớp 9A', 9
+    ),
+    (
+        '90000000-0000-4000-8000-000000000004',
+        '10000000-0000-4000-8000-000000000007',
+        '11000000-0000-4000-8000-000000000001',
+        '10A', 'Lớp 10A', 10
+    )
 ON CONFLICT (school_id, academic_year_id, class_code) DO UPDATE SET
     class_name = EXCLUDED.class_name,
     grade_level = EXCLUDED.grade_level,
@@ -529,7 +598,10 @@ ON CONFLICT (school_id, academic_year_id, class_code) DO UPDATE SET
 UPDATE admissions.students
 SET current_class_id = '90000000-0000-4000-8000-000000000001',
     updated_at = NOW()
-WHERE id = '40000000-0000-4000-8000-000000000001';
+WHERE id IN (
+    '30000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000002'
+);
 
 INSERT INTO admissions.class_students (class_id, student_id)
 VALUES
@@ -540,30 +612,26 @@ VALUES
     (
         '90000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000002'
-    ),
-    (
-        '90000000-0000-4000-8000-000000000001',
-        '40000000-0000-4000-8000-000000000001'
     )
 ON CONFLICT (class_id, student_id) DO NOTHING;
 
 UPDATE admissions.application_status_history
 SET changed_by_account_id = '30000000-0000-4000-8000-000000000005',
-    note = 'Phụ huynh gửi hồ sơ mẫu'
+    note = 'Phụ huynh đã nộp hồ sơ trực tuyến.'
 WHERE application_id = '60000000-0000-4000-8000-000000000001'
   AND to_status = 'submitted'
   AND changed_at = TIMESTAMPTZ '2026-11-20 09:00:00+07';
 
 UPDATE admissions.application_status_history
 SET changed_by_account_id = '30000000-0000-4000-8000-000000000005',
-    note = 'Phụ huynh gửi hồ sơ mẫu'
+    note = 'Phụ huynh đã nộp hồ sơ trực tuyến.'
 WHERE application_id = '60000000-0000-4000-8000-000000000002'
   AND to_status = 'submitted'
   AND changed_at = TIMESTAMPTZ '2026-11-21 10:00:00+07';
 
 UPDATE admissions.application_status_history
 SET changed_by_account_id = '30000000-0000-4000-8000-000000000003',
-    note = 'Bắt đầu kiểm tra hồ sơ mẫu',
+    note = 'Nhà trường đang đối chiếu hồ sơ.',
     changed_at = TIMESTAMPTZ '2026-11-23 11:00:00+07'
 WHERE application_id = '60000000-0000-4000-8000-000000000002'
   AND to_status = 'under_review'
@@ -580,7 +648,7 @@ VALUES (
     '30000000-0000-4000-8000-000000000008',
     'admission_readiness',
     TIMESTAMPTZ '2027-04-15 09:00:00+07',
-    'planned', 'Lịch kiểm tra điều kiện tuyển sinh mẫu'
+    'planned', 'Kiểm tra cơ sở vật chất phục vụ kỳ thi tuyển sinh lớp 10.'
 )
 ON CONFLICT (id) DO UPDATE SET
     school_id = EXCLUDED.school_id,
@@ -597,8 +665,8 @@ INSERT INTO admissions.announcements (
 )
 VALUES (
     'a2000000-0000-4000-8000-000000000001',
-    'Thông báo tuyển sinh lớp 10 (mẫu)',
-    'Thông tin minh họa. Không phải thông báo tuyển sinh chính thức.',
+    'Kế hoạch tuyển sinh lớp 10 năm học 2026-2027',
+    'Thời gian tiếp nhận hồ sơ dự kiến từ ngày 01/11/2026 đến 31/03/2027; kỳ thi dự kiến tổ chức ngày 05/06/2027. Thông tin giả lập cho môi trường phát triển, không thay thế thông báo chính thức.',
     'all', TIMESTAMPTZ '2026-11-25 08:00:00+07',
     TIMESTAMPTZ '2027-06-30 23:59:59+07',
     '30000000-0000-4000-8000-000000000002'
@@ -618,8 +686,8 @@ INSERT INTO admissions.announcements (
 )
 VALUES (
     'a2000000-0000-4000-8000-000000000002',
-    'Hướng dẫn hồ sơ nhập học (mẫu)',
-    'Thông tin minh họa dành cho tài khoản thử nghiệm của trường.',
+    'Hướng dẫn theo dõi hồ sơ dự tuyển',
+    'Phụ huynh có thể theo dõi trạng thái hồ sơ sau khi nộp và bổ sung giấy tờ theo yêu cầu của nhà trường.',
     'school', '10000000-0000-4000-8000-000000000004',
     TIMESTAMPTZ '2026-11-26 08:00:00+07',
     TIMESTAMPTZ '2027-06-30 23:59:59+07',
@@ -635,41 +703,6 @@ ON CONFLICT (id) DO UPDATE SET
     author_account_id = EXCLUDED.author_account_id,
     updated_at = NOW();
 
-INSERT INTO admissions.report_runs (
-    id, report_type, requested_by_account_id, parameters, status, completed_at
-)
-VALUES
-    (
-        'a4000000-0000-4000-8000-000000000001',
-        'admissions_summary', '30000000-0000-4000-8000-000000000002',
-        '{"report_name":"Tổng hợp tuyển sinh toàn tỉnh","period":"2026-2027","province_code":"HN"}'::JSONB,
-        'completed', NOW()
-    ),
-    (
-        'a4000000-0000-4000-8000-000000000002',
-        'district_admissions', '30000000-0000-4000-8000-000000000007',
-        '{"report_name":"Tổng hợp tuyển sinh Ba Đình","period":"2026-2027","district_id":"10000000-0000-4000-8000-000000000002"}'::JSONB,
-        'completed', NOW()
-    ),
-    (
-        'a4000000-0000-4000-8000-000000000003',
-        'department_admissions', '30000000-0000-4000-8000-000000000008',
-        '{"report_name":"Tình hình chỉ tiêu lớp 10","period":"2026-2027","department_id":"10000000-0000-4000-8000-000000000001"}'::JSONB,
-        'completed', NOW()
-    ),
-    (
-        'a4000000-0000-4000-8000-000000000004',
-        'school_admissions', '30000000-0000-4000-8000-000000000003',
-        '{"report_name":"Hồ sơ tuyển sinh trường","period":"2026-2027","school_id":"10000000-0000-4000-8000-000000000004","requested_by":"test_school_admin"}'::JSONB,
-        'completed', NOW()
-    )
-ON CONFLICT (id) DO UPDATE SET
-    report_type = EXCLUDED.report_type,
-    requested_by_account_id = EXCLUDED.requested_by_account_id,
-    parameters = EXCLUDED.parameters,
-    status = EXCLUDED.status,
-    completed_at = EXCLUDED.completed_at;
-
 INSERT INTO admissions.notifications (
     id, recipient_account_id, recipient_role, title, body, notification_type,
     related_entity_type, related_entity_id
@@ -678,7 +711,7 @@ VALUES
     (
         'a3000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000005', 'parent',
-        'Đã nhận hồ sơ mẫu',
+        'Đã tiếp nhận hồ sơ',
         'Hồ sơ HN-APP-2027-0001 đã được tiếp nhận.',
         'application_update', 'application',
         '60000000-0000-4000-8000-000000000001'
@@ -686,8 +719,8 @@ VALUES
     (
         'a3000000-0000-4000-8000-000000000002',
         '30000000-0000-4000-8000-000000000006', 'student',
-        'Thông tin hồ sơ mẫu',
-        'Phụ huynh đã nộp hồ sơ tuyển sinh mẫu.',
+        'Hồ sơ dự tuyển đã được nộp',
+        'Phụ huynh đã nộp hồ sơ tuyển sinh của em.',
         'application_update', 'application',
         '60000000-0000-4000-8000-000000000001'
     ),
@@ -702,7 +735,7 @@ VALUES
     (
         'a3000000-0000-4000-8000-000000000004',
         '30000000-0000-4000-8000-000000000006', 'student',
-        'Kết quả tuyển sinh đã công bố',
+        'Đã có kết quả tuyển sinh',
         'Kết quả hồ sơ HN-APP-2027-0001 đã được công bố.',
         'application_update', 'application',
         '60000000-0000-4000-8000-000000000001'
@@ -718,34 +751,18 @@ VALUES
     (
         'a3000000-0000-4000-8000-000000000006',
         '30000000-0000-4000-8000-000000000004', 'teacher',
-        'Cập nhật tuyển sinh',
-        'Có hồ sơ tuyển sinh mẫu mới được cập nhật tại trường.',
+        'Hồ sơ mới cần theo dõi',
+        'Có hồ sơ dự tuyển mới đang được nhà trường rà soát.',
         'application_update', 'application',
         '60000000-0000-4000-8000-000000000002'
-    ),
-    (
-        'a3000000-0000-4000-8000-000000000007',
-        '30000000-0000-4000-8000-000000000007', 'district_admin',
-        'Báo cáo tuyển sinh đã sẵn sàng',
-        'Báo cáo dữ liệu mẫu của Quận Ba Đình đã được tạo.',
-        'report_ready', 'report',
-        'a4000000-0000-4000-8000-000000000002'
     ),
     (
         'a3000000-0000-4000-8000-000000000008',
         '30000000-0000-4000-8000-000000000008', 'department_admin',
         'Lịch kiểm tra điều kiện tuyển sinh',
-        'Lịch kiểm tra mẫu đã được cập nhật.',
+        'Lịch kiểm tra cơ sở vật chất đã được cập nhật.',
         'inspection_update', 'inspection',
         'a1000000-0000-4000-8000-000000000001'
-    ),
-    (
-        'a3000000-0000-4000-8000-000000000009',
-        '30000000-0000-4000-8000-000000000002', 'province_admin',
-        'Dữ liệu tuyển sinh đã cập nhật',
-        'Các báo cáo và hồ sơ mẫu đã sẵn sàng để xem.',
-        'report_ready', 'report',
-        'a4000000-0000-4000-8000-000000000001'
     )
 ON CONFLICT (id) DO UPDATE SET
     recipient_account_id = EXCLUDED.recipient_account_id,
@@ -764,13 +781,7 @@ VALUES
     (
         'current_academic_year',
         '"2026-2027"'::JSONB,
-        'Năm học hiện hành của dữ liệu mẫu',
-        '30000000-0000-4000-8000-000000000002'
-    ),
-    (
-        'seed_dataset',
-        'true'::JSONB,
-        'Đánh dấu cơ sở dữ liệu có dữ liệu minh họa',
+        'Năm học hiện hành',
         '30000000-0000-4000-8000-000000000002'
     )
 ON CONFLICT (setting_key)

@@ -11,7 +11,6 @@ type SchoolDashboardStats struct {
 	TotalApplications int `json:"total_applications"`
 	PendingReview     int `json:"pending_review"`
 	Approved          int `json:"approved"`
-	NeedSupplement    int `json:"need_supplement"`
 	Rejected          int `json:"rejected"`
 	RemainingQuota    int `json:"remaining_quota"`
 	TotalQuota        int `json:"total_quota"`
@@ -73,7 +72,14 @@ type SchoolClass struct {
 	AcademicYearID   uuid.UUID `json:"academic_year_id"`
 	AcademicYearName string    `json:"academic_year_name"`
 	StudentCount     int       `json:"student_count"`
-	MaxCapacity      int       `json:"max_capacity"`
+}
+
+type SchoolClassStudent struct {
+	ID                uuid.UUID `json:"id"`
+	StudentCode       string    `json:"student_code"`
+	FullName          string    `json:"full_name"`
+	CurrentClassName  *string   `json:"current_class_name,omitempty"`
+	CurrentSchoolName *string   `json:"current_school_name,omitempty"`
 }
 
 // SchoolEntranceExam represents an entrance exam for school admin

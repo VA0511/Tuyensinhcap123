@@ -68,7 +68,6 @@ func (r *studentRepository) GetSchoolDashboardStats(ctx context.Context, schoolI
 			COUNT(DISTINCT a.id),
 			COUNT(DISTINCT a.id) FILTER (WHERE a.status IN ('submitted', 'under_review')),
 			COUNT(DISTINCT a.id) FILTER (WHERE a.status = 'approved'),
-			COUNT(DISTINCT a.id) FILTER (WHERE a.status = 'needs_correction'),
 			COUNT(DISTINCT a.id) FILTER (WHERE a.status = 'rejected'),
 			COALESCE((SELECT SUM(q.allocated_seats - q.used_seats)
 				FROM admissions.school_quotas q WHERE q.school_id = $1), 0),
@@ -79,7 +78,7 @@ func (r *studentRepository) GetSchoolDashboardStats(ctx context.Context, schoolI
 		WHERE c.school_id = $1 AND a.status NOT IN ('draft', 'withdrawn')
 	`, schoolID).Scan(
 		&stats.TotalApplications, &stats.PendingReview, &stats.Approved,
-		&stats.NeedSupplement, &stats.Rejected, &stats.RemainingQuota, &stats.TotalQuota,
+		&stats.Rejected, &stats.RemainingQuota, &stats.TotalQuota,
 	)
 	if err != nil {
 		return nil, err
@@ -114,8 +113,6 @@ func (r *studentRepository) ListSchoolApplications(ctx context.Context, schoolID
 		switch filters.Status {
 		case "pending":
 			where = append(where, "a.status IN ('submitted', 'under_review')")
-		case "supplement":
-			where = append(where, "a.status = 'needs_correction'")
 		default:
 			addFilter("a.status = $%d", filters.Status)
 		}
@@ -348,7 +345,7 @@ func (r *studentRepository) ListSchoolClasses(ctx context.Context, schoolID uuid
 		           SELECT student_id FROM admissions.class_students WHERE class_id = cl.id
 		           UNION
 		           SELECT id FROM admissions.students WHERE current_class_id = cl.id
-		       ) enrolled_students), 0
+		       ) enrolled_students)
 		FROM admissions.classes cl
 		JOIN admissions.academic_years ay ON ay.id = cl.academic_year_id
 		WHERE cl.school_id = $1
@@ -362,12 +359,55 @@ func (r *studentRepository) ListSchoolClasses(ctx context.Context, schoolID uuid
 	for rows.Next() {
 		var class entity.SchoolClass
 		if err := rows.Scan(&class.ID, &class.ClassCode, &class.ClassName, &class.GradeLevel,
-			&class.AcademicYearID, &class.AcademicYearName, &class.StudentCount, &class.MaxCapacity); err != nil {
+			&class.AcademicYearID, &class.AcademicYearName, &class.StudentCount); err != nil {
 			return nil, err
 		}
 		classes = append(classes, class)
 	}
 	return classes, rows.Err()
+}
+
+func (r *studentRepository) ListSchoolClassStudents(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClassStudent, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT s.id, s.student_code, CONCAT_WS(' ', s.last_name, s.first_name),
+		       current_class.class_name, current_school.school_name
+		FROM admissions.students s
+		LEFT JOIN admissions.classes current_class
+		    ON current_class.id = s.current_class_id
+		LEFT JOIN admissions.schools current_school
+		    ON current_school.id = current_class.school_id
+		WHERE EXISTS (
+		    SELECT 1
+		    FROM admissions.applications application
+		    JOIN admissions.admission_results result
+		        ON result.application_id = application.id
+		    WHERE application.student_id = s.id
+		      AND result.admitted_school_id = $1
+		      AND result.result_code = 'admitted'
+		)
+		  AND s.status = 'active'
+		ORDER BY s.last_name, s.first_name, s.student_code
+	`, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	students := make([]entity.SchoolClassStudent, 0)
+	for rows.Next() {
+		var student entity.SchoolClassStudent
+		if err := rows.Scan(
+			&student.ID,
+			&student.StudentCode,
+			&student.FullName,
+			&student.CurrentClassName,
+			&student.CurrentSchoolName,
+		); err != nil {
+			return nil, err
+		}
+		students = append(students, student)
+	}
+	return students, rows.Err()
 }
 
 func (r *studentRepository) AssignStudentToClass(ctx context.Context, schoolID, studentID, classID uuid.UUID) error {
@@ -401,10 +441,9 @@ func (r *studentRepository) AssignStudentToClass(ctx context.Context, schoolID, 
 		return ErrSchoolClassNotFound
 	}
 	if _, err := tx.Exec(ctx, `
-		DELETE FROM admissions.class_students cs
-		USING admissions.classes cl
-		WHERE cs.class_id = cl.id AND cl.school_id = $1 AND cs.student_id = $2
-	`, schoolID, studentID); err != nil {
+		DELETE FROM admissions.class_students
+		WHERE student_id = $1
+	`, studentID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `

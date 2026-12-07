@@ -24,6 +24,7 @@ type AccountRepository interface {
 	Update(ctx context.Context, account *entity.Account) error
 	UpdateLastLogin(ctx context.Context, id uuid.UUID) error
 	GetRoles(ctx context.Context, accountID uuid.UUID) ([]entity.AccountRole, error)
+	ListActiveProvinces(ctx context.Context) ([]entity.Province, error)
 	GetByIDs(ctx context.Context, accountIDs []uuid.UUID) ([]entity.Account, error)
 	AddRole(ctx context.Context, role *entity.AccountRole) error
 }
@@ -197,6 +198,32 @@ func (r *accountRepository) GetRoles(ctx context.Context, accountID uuid.UUID) (
 	return roles, rows.Err()
 }
 
+func (r *accountRepository) ListActiveProvinces(ctx context.Context) ([]entity.Province, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT province.province_code, province.province_name
+		FROM core.provinces province
+		JOIN core.province_databases database
+		  ON database.province_code = province.province_code
+		WHERE province.is_active = TRUE
+		  AND database.status = 'active'
+		ORDER BY province.province_name
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	provinces := make([]entity.Province, 0)
+	for rows.Next() {
+		var province entity.Province
+		if err := rows.Scan(&province.Code, &province.Name); err != nil {
+			return nil, err
+		}
+		provinces = append(provinces, province)
+	}
+	return provinces, rows.Err()
+}
+
 func (r *accountRepository) AddRole(ctx context.Context, role *entity.AccountRole) error {
 	query := `
 		INSERT INTO core.account_roles (account_id, role_code, scope, province_code, assigned_by, expires_at)
@@ -219,25 +246,27 @@ func NewSessionRepository(db *pgxpool.Pool) SessionRepository {
 
 func (r *sessionRepository) Create(ctx context.Context, session *entity.Session) error {
 	query := `
-		INSERT INTO core.sessions (account_id, token_hash, expires_at, ip_address, user_agent)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO core.sessions (account_id, token_hash, province_code, expires_at, ip_address, user_agent)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id, created_at
 	`
 	return r.db.QueryRow(ctx, query,
-		session.AccountID, session.TokenHash, session.ExpiresAt,
+		session.AccountID, session.TokenHash, session.ProvinceCode, session.ExpiresAt,
 		session.IPAddress, session.UserAgent,
 	).Scan(&session.ID, &session.CreatedAt)
 }
 
 func (r *sessionRepository) GetByTokenHash(ctx context.Context, tokenHash []byte) (*entity.Session, error) {
 	query := `
-		SELECT id, account_id, token_hash, created_at, expires_at, revoked_at, ip_address, user_agent
+		SELECT id, account_id, token_hash, province_code, created_at, expires_at, revoked_at,
+		       ip_address::TEXT, user_agent
 		FROM core.sessions
 		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
 	`
 	var session entity.Session
 	err := r.db.QueryRow(ctx, query, tokenHash).Scan(
 		&session.ID, &session.AccountID, &session.TokenHash,
+		&session.ProvinceCode,
 		&session.CreatedAt, &session.ExpiresAt, &session.RevokedAt,
 		&session.IPAddress, &session.UserAgent,
 	)

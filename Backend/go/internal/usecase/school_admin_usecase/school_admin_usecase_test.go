@@ -2,6 +2,7 @@ package school_admin_usecase
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ func (r *schoolAdminRepositoryStub) UpdateApplicationStatus(
 	return &entity.SchoolApplication{}, nil
 }
 
-func TestUpdateApplicationStatusMapsSupplementToDatabaseStatus(t *testing.T) {
+func TestUpdateApplicationStatusRejectsSupplementStatus(t *testing.T) {
 	repo := &schoolAdminRepositoryStub{}
 	useCase := NewSchoolAdminUseCase(repo)
 	schoolID, applicationID, accountID := uuid.New(), uuid.New(), uuid.New()
@@ -37,13 +38,7 @@ func TestUpdateApplicationStatusMapsSupplementToDatabaseStatus(t *testing.T) {
 		AccountID:     accountID,
 		Status:        "supplement",
 	})
-	if err != nil {
-		t.Fatalf("UpdateApplicationStatus returned error: %v", err)
-	}
-	if repo.status != "needs_correction" {
-		t.Fatalf("repository status = %q, want needs_correction", repo.status)
-	}
-	if repo.accountID != accountID {
-		t.Fatalf("repository account ID = %q, want %q", repo.accountID, accountID)
+	if !errors.Is(err, ErrInvalidStatus) {
+		t.Fatalf("UpdateApplicationStatus error = %v, want ErrInvalidStatus", err)
 	}
 }

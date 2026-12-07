@@ -83,7 +83,7 @@ const recentApplications = ref<Array<{ id: string; student: string; wish: number
 const statusData = ref<Array<{ label: string; count: number; percent: number; type: string }>>([])
 
 const formatDate = (value?: string | null) => value ? new Date(value).toLocaleDateString('vi-VN') : '—'
-const applicationStatus = (status: string) => ({ submitted: 'Chờ duyệt', under_review: 'Chờ duyệt', approved: 'Đã duyệt', needs_correction: 'Cần bổ sung', rejected: 'Từ chối' }[status] ?? status)
+const applicationStatus = (status: string) => ({ submitted: 'Chờ duyệt', under_review: 'Chờ duyệt', needs_correction: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' }[status] ?? status)
 const getApiError = (error: unknown) => {
   const response = error as { response?: { data?: { message?: string; error?: string } } }
   return response.response?.data?.message ?? response.response?.data?.error ?? 'Vui lòng thử lại sau.'
@@ -102,7 +102,6 @@ onMounted(async () => {
     statusData.value = [
       { label: 'Chờ duyệt', count: stats.pending_review, percent: stats.pending_review / max * 100, type: 'warning' },
       { label: 'Đã duyệt', count: stats.approved, percent: stats.approved / max * 100, type: 'success' },
-      { label: 'Cần bổ sung', count: stats.need_supplement, percent: stats.need_supplement / max * 100, type: 'info' },
       { label: 'Từ chối', count: stats.rejected, percent: stats.rejected / max * 100, type: 'error' },
     ]
   } catch (error) { toast.error('Không thể tải thống kê trường', getApiError(error)) }
@@ -115,7 +114,7 @@ onMounted(async () => {
       wish: application.wish,
       date: formatDate(application.submitted_at),
       status: applicationStatus(application.status),
-      variant: application.status === 'approved' ? 'success' : application.status === 'rejected' ? 'error' : application.status === 'needs_correction' ? 'info' : 'warning',
+      variant: application.status === 'approved' ? 'success' : application.status === 'rejected' ? 'error' : 'warning',
     }))
   } catch (error) { toast.error('Không thể tải hồ sơ gần đây', getApiError(error)) }
 

@@ -10,9 +10,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tuyensinhcap123/backend/internal/domain/entity"
+	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 )
 
 var (
@@ -56,6 +56,7 @@ type StudentRepository interface {
 	ListSchoolQuotas(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolQuota, error)
 	UpdateSchoolQuota(ctx context.Context, schoolID, examID uuid.UUID, programCode string, allocatedSeats int) error
 	ListSchoolClasses(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClass, error)
+	ListSchoolClassStudents(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClassStudent, error)
 	AssignStudentToClass(ctx context.Context, schoolID, studentID, classID uuid.UUID) error
 	ListSchoolEntranceExams(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolEntranceExam, error)
 	ListSchoolAnnouncements(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolAnnouncement, error)
@@ -131,10 +132,10 @@ type UpdateSchoolSettingsInput struct {
 }
 
 type studentRepository struct {
-	db *pgxpool.Pool
+	db postgresql.Queryer
 }
 
-func NewStudentRepository(db *pgxpool.Pool) StudentRepository {
+func NewStudentRepository(db postgresql.Queryer) StudentRepository {
 	return &studentRepository{db: db}
 }
 

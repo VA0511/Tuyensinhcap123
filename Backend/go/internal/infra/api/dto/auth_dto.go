@@ -2,15 +2,21 @@ package dto
 
 // LoginRequest represents the login request payload
 type LoginRequest struct {
-	Username string `json:"username" validate:"required"`
-	Password string `json:"password" validate:"required,min=6"`
+	Username     string `json:"username" validate:"required"`
+	Password     string `json:"password" validate:"required,min=6"`
+	ProvinceCode string `json:"province_code" validate:"required"`
+}
+
+type ProvinceResponse struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
 
 // LoginResponse represents the login response payload
 type LoginResponse struct {
-	AccessToken  string         `json:"access_token"`
-	RefreshToken string         `json:"refresh_token"`
-	ExpiresIn    int64          `json:"expires_in"`
+	AccessToken  string          `json:"access_token"`
+	RefreshToken string          `json:"refresh_token"`
+	ExpiresIn    int64           `json:"expires_in"`
 	Account      AccountResponse `json:"account"`
 }
 
@@ -28,12 +34,12 @@ type RefreshTokenResponse struct {
 
 // AccountResponse represents the account in responses
 type AccountResponse struct {
-	ID          string   `json:"id"`
-	Username    string   `json:"username"`
-	Email       *string  `json:"email,omitempty"`
-	DisplayName string   `json:"display_name"`
-	Phone       *string  `json:"phone,omitempty"`
-	Status      string   `json:"status"`
+	ID          string         `json:"id"`
+	Username    string         `json:"username"`
+	Email       *string        `json:"email,omitempty"`
+	DisplayName string         `json:"display_name"`
+	Phone       *string        `json:"phone,omitempty"`
+	Status      string         `json:"status"`
 	Roles       []RoleResponse `json:"roles"`
 }
 
