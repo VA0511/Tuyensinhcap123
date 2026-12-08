@@ -177,7 +177,7 @@
             <div><span>Tổng hồ sơ</span><strong>{{ applications.length }}</strong></div><div><span>Chờ duyệt</span><strong>{{ applications.filter(application => ['Chờ duyệt', 'Đang xử lý'].includes(application.status)).length }}</strong></div><div><span>Đã duyệt</span><strong>{{ applications.filter(application => application.status === 'Đã duyệt').length }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã hồ sơ</th><th>Học sinh</th><th>Trường</th><th>Huyện/Phòng</th><th>Ngày nộp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-            <tr v-for="application in filteredApplications" :key="application.id"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button></div></td></tr>
+            <tr v-for="application in filteredApplications" :key="application.key"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button></div></td></tr>
           </tbody></table></div>
         </div>
 
@@ -193,7 +193,7 @@
             <div><span>Tài khoản</span><strong>{{ accounts.length }}</strong></div><div><span>Đang hoạt động</span><strong>{{ accounts.filter(a => a.status === 'Hoạt động').length }}</strong></div><div><span>Đã khóa</span><strong>{{ accounts.filter(a => a.status === 'Đã khóa').length }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã tài khoản</th><th>Họ và tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-            <tr v-for="account in filteredAccounts" :key="account.id"><td><code>{{ account.id }}</code></td><td>{{ account.name }}</td><td>{{ account.email }}</td><td>{{ account.role }}</td><td><span :class="['province-badge', account.statusClass]">{{ account.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewAccount(account)">Xem</button></div></td></tr>
+            <tr v-for="account in filteredAccounts" :key="account.id + '-' + account.role"><td><code>{{ account.id }}</code></td><td>{{ account.name }}</td><td>{{ account.email }}</td><td>{{ account.role }}</td><td><span :class="['province-badge', account.statusClass]">{{ account.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewAccount(account)">Xem</button></div></td></tr>
           </tbody></table></div>
         </div>
 
@@ -206,7 +206,7 @@
             </div>
           </div>
           <div class="province-stats">
-            <div><span>Tổng báo cáo</span><strong>{{ provinceReports.length }}</strong></div><div><span>Đã xuất</span><strong>{{ provinceReports.filter(r => r.status === 'Đã xuất').length }}</strong></div><div><span>Đang xử lý</span><strong>{{ provinceReports.filter(r => r.status === 'Đang xử lý').length }}</strong></div>
+            <div><span>Tổng báo cáo</span><strong>{{ provinceReports.length }}</strong></div>            <div><span>Đã xuất</span><strong>{{ provinceReports.filter(r => r.status === 'Đã xuất').length }}</strong></div><div><span>Đang xử lý</span><strong>{{ provinceReports.filter(r => r.status === 'Đang xử lý').length }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã báo cáo</th><th>Tên báo cáo</th><th>Kỳ dữ liệu</th><th>Ngày tạo</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
             <tr v-for="report in filteredProvinceReports" :key="report.id"><td><code>{{ report.id }}</code></td><td>{{ report.title }}</td><td>{{ report.period }}</td><td>{{ report.created }}</td><td><span :class="['province-badge', report.statusClass]">{{ report.status }}</span></td><td><div class="province-actions"><button type="button" @click="previewProvinceReport(report)">Xem</button><button type="button" @click="exportProvinceReport(report)">Xuất CSV</button></div></td></tr>
@@ -271,7 +271,7 @@ const statusClass = (status: string) => status === 'approved' || status === 'com
 const label = (status: string) => statusLabels[status] ?? status
 const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'
 const exams = ref<Array<{ id: string; name: string; date: string; quota: number; registered: number; status: string; statusClass: string }>>([])
-const applications = ref<Array<{ id: string; student: string; school: string; department: string; date: string; status: string; statusClass: string }>>([])
+const applications = ref<Array<{ key: string; id: string; student: string; school: string; department: string; date: string; status: string; statusClass: string }>>([])
 const accounts = ref<Array<{ id: string; name: string; email: string; role: string; status: string; statusClass: string }>>([])
 const provinceReports = ref<Array<{ id: string; title: string; period: string; created: string; status: string; statusClass: string }>>([])
 
@@ -323,6 +323,7 @@ onMounted(async () => {
   }))
   else toast.error('Không thể tải kỳ thi', 'Vui lòng thử lại sau.')
   if (applicationsResult.status === 'fulfilled') applications.value = applicationsResult.value.map((application: AdminApplication) => ({
+    key: `${application.id}-${application.choice_number}`,
     id: application.application_no, student: application.student_name, school: application.school_name,
     department: application.district_name, date: formatDate(application.submitted_at),
     status: label(application.status), statusClass: statusClass(application.status),
@@ -336,7 +337,9 @@ onMounted(async () => {
   else toast.error('Không thể tải tài khoản', 'Vui lòng thử lại sau.')
   if (reportsResult.status === 'fulfilled') provinceReports.value = reportsResult.value.map((report: AdminReport) => ({
     id: report.id, title: report.report_name, period: report.period || '—',
-    created: formatDate(report.created_at), status: label(report.status), statusClass: statusClass(report.status),
+    created: formatDate(report.created_at),
+    status: report.status === 'completed' ? 'Đã xuất' : ['queued', 'processing'].includes(report.status) ? 'Đang xử lý' : label(report.status),
+    statusClass: statusClass(report.status),
   }))
   else toast.error('Không thể tải báo cáo', 'Vui lòng thử lại sau.')
 })

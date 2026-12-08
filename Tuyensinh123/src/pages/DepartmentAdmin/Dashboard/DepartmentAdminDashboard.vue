@@ -131,7 +131,6 @@
                   <option value="">Tất cả trạng thái</option>
                   <option value="open">Đang mở</option>
                   <option value="full">Đã đầy</option>
-                  <option value="submitted">Chờ duyệt</option>
                 </select>
                 <button type="button" class="department-primary" @click="openQuotaForm">Xuất chỉ tiêu</button>
               </div>
@@ -201,8 +200,7 @@
               <div class="department-filter">
                 <select v-model="reportPeriod" aria-label="Chọn kỳ báo cáo">
                   <option value="">Tất cả kỳ</option>
-                  <option value="Tháng 5/2026">Tháng 5/2026</option>
-                  <option value="Năm 2026">Năm 2026</option>
+                  <option v-for="period in reportPeriods" :key="period" :value="period">{{ period }}</option>
                 </select>
                 <button type="button" class="department-primary" @click="createReport">Xuất danh sách</button>
               </div>
@@ -321,6 +319,7 @@ const approvedInspectionCount = computed(() => inspections.value.filter(item => 
 const reportSearch = ref('')
 const reportPeriod = ref('')
 const reports = ref<Array<{ id: string; title: string; period: string; created: string; status: string; statusClass: string }>>([])
+const reportPeriods = computed(() => [...new Set(reports.value.map(report => report.period).filter(period => period !== '—'))])
 const filteredReports = computed(() => reports.value.filter(report =>
   (!reportPeriod.value || report.period === reportPeriod.value) &&
   (!reportSearch.value || `${report.id} ${report.title}`.toLowerCase().includes(reportSearch.value.toLowerCase()))

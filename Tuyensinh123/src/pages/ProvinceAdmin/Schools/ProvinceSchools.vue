@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { provinceAdminApi, type AdminSchool } from '@/services/api'
 import { useToast } from '@/composables/useToast'
@@ -172,11 +172,15 @@ const filteredSchools = computed(() => {
   })
 })
 
-const totalPages = computed(() => Math.ceil(filteredSchools.value.length / pageSize))
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredSchools.value.length / pageSize)))
 
 const paginatedSchools = computed(() => {
   const start = (currentPage.value - 1) * pageSize
   return filteredSchools.value.slice(start, start + pageSize)
+})
+
+watch([searchQuery, levelFilter, districtFilter, statusFilter], () => {
+  currentPage.value = 1
 })
 
 const summaryStats = computed(() => [

@@ -18,7 +18,7 @@ const options = ref<StudentAdmissionOptions>({ exams: [], schools: [] })
 const children = ref<StudentProfile[]>([])
 const selectedChildId = ref<string | null>(null)
 const examId = ref<string | null>(null)
-const schoolChoice = ref<string | null>(null)
+const schoolChoices = ref<Array<string | null>>([null])
 const loadingOptions = ref(true)
 const loadingSchools = ref(false)
 const submitting = ref(false)
@@ -40,6 +40,17 @@ const schoolOptions = computed(() => options.value.schools.map((school, index) =
   value: String(index),
   label: `${school.school_name} · ${school.program_name} · ${school.district_name || school.school_type}`,
 })))
+const canAddChoice = computed(() => schoolChoices.value.length < 3 &&
+  new Set(options.value.schools.map(school => school.id)).size > schoolChoices.value.length)
+const schoolOptionsFor = (choiceIndex: number) => options.value.schools
+  .map((school, index) => ({ school, index }))
+  .filter(({ school }) => schoolChoices.value.every((selected, index) =>
+    index === choiceIndex || selected === null || options.value.schools[Number(selected)]?.id !== school.id
+  ))
+  .map(({ school, index }) => ({
+    value: String(index),
+    label: `${school.school_name} · ${school.program_name} · ${school.district_name || school.school_type}`,
+  }))
 const formatDate = (value?: string | null) => value
   ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
   : '—'
@@ -63,7 +74,7 @@ onMounted(async () => {
 })
 
 watch(examId, async (selectedExamId) => {
-  schoolChoice.value = null
+  schoolChoices.value = [null]
   options.value = { ...options.value, schools: [] }
   if (!selectedExamId) return
 
@@ -89,11 +100,11 @@ watch(examId, async (selectedExamId) => {
 
 const handleSubmit = async () => {
   submitError.value = ''
-  const selectedSchool = schoolChoice.value === null
-    ? undefined
-    : options.value.schools[Number(schoolChoice.value)]
-  if (!examId.value || !selectedSchool) {
-    submitError.value = 'Vui lòng chọn đợt tuyển sinh, trường và chương trình.'
+  const selectedSchools = schoolChoices.value.map(choice =>
+    choice === null ? undefined : options.value.schools[Number(choice)]
+  )
+  if (!examId.value || selectedSchools.some(school => !school)) {
+    submitError.value = 'Vui lòng chọn đợt tuyển sinh, trường và chương trình cho từng nguyện vọng.'
     return
   }
 
@@ -101,7 +112,10 @@ const handleSubmit = async () => {
   try {
     const applicationData = {
       exam_id: examId.value,
-      choices: [{ school_id: selectedSchool.id, program_code: selectedSchool.program_code }],
+      choices: selectedSchools.map(school => ({
+        school_id: school!.id,
+        program_code: school!.program_code,
+      })),
     }
     if (isParent.value) {
       if (!selectedChildId.value) {
@@ -119,6 +133,18 @@ const handleSubmit = async () => {
   } finally {
     submitting.value = false
   }
+}
+
+const addChoice = () => {
+  if (canAddChoice.value) schoolChoices.value.push(null)
+}
+
+const updateChoice = (choiceIndex: number, value: string | number | null) => {
+  schoolChoices.value[choiceIndex] = value === null ? null : String(value)
+}
+
+const removeChoice = (choiceIndex: number) => {
+  if (schoolChoices.value.length > 1) schoolChoices.value.splice(choiceIndex, 1)
 }
 </script>
 
@@ -189,20 +215,40 @@ const handleSubmit = async () => {
                 <dt>Ngày thi</dt><dd>{{ formatDate(selectedExam.exam_date) }}</dd>
               </div>
             </dl>
-            <Select
-              v-model="schoolChoice"
-              :options="schoolOptions"
-              label="Trường nguyện vọng 1 (*)"
-              placeholder="Chọn trường và chương trình"
-              :disabled="loadingOptions || loadingSchools || !examId || !schoolOptions.length || submitting"
-              searchable
-              required
-            >
-              <template #icon><BuildingOfficeIcon class="icon" aria-hidden="true" /></template>
-            </Select>
+            <div v-for="(_, choiceIndex) in schoolChoices" :key="choiceIndex" class="admission__choice">
+              <div class="admission__choice-header">
+                <span>Nguyện vọng {{ choiceIndex + 1 }} (*)</span>
+                <button
+                  v-if="choiceIndex > 0"
+                  type="button"
+                  class="admission__choice-remove"
+                  :disabled="submitting"
+                  @click="removeChoice(choiceIndex)"
+                >Xóa</button>
+              </div>
+              <Select
+                :model-value="schoolChoices[choiceIndex] ?? null"
+                :options="schoolOptionsFor(choiceIndex)"
+                :label="`Trường nguyện vọng ${choiceIndex + 1} (*)`"
+                placeholder="Chọn trường và chương trình"
+                @update:model-value="updateChoice(choiceIndex, $event)"
+                :disabled="loadingOptions || loadingSchools || !examId || !schoolOptions.length || submitting"
+                searchable
+                required
+              >
+                <template #icon><BuildingOfficeIcon class="icon" aria-hidden="true" /></template>
+              </Select>
+            </div>
+            <Button
+              v-if="canAddChoice"
+              variant="outline"
+              type="button"
+              :disabled="loadingSchools || submitting"
+              @click="addChoice"
+            >Thêm nguyện vọng</Button>
             <div class="admission__footer">
               <Button variant="ghost" size="lg" type="button" @click="router.push(isParent ? '/parent/dashboard' : '/student/dashboard')">Hủy</Button>
-              <Button variant="primary" size="lg" type="submit" :loading="submitting" :disabled="loadingOptions || loadingSchools || !examOptions.length || !schoolOptions.length || !schoolChoice">
+              <Button variant="primary" size="lg" type="submit" :loading="submitting" :disabled="loadingOptions || loadingSchools || !examOptions.length || !schoolOptions.length || schoolChoices.some(choice => choice === null)">
                 <DocumentPlusIcon class="icon" aria-hidden="true" />
                 Nộp hồ sơ
               </Button>
@@ -289,6 +335,10 @@ const handleSubmit = async () => {
 }
 
 .admission__form { display: flex; flex-direction: column; gap: var(--space-5); }
+.admission__choice { display: flex; flex-direction: column; gap: var(--space-2); }
+.admission__choice-header { display: flex; align-items: center; justify-content: space-between; color: var(--color-text-secondary); font-size: var(--text-sm); }
+.admission__choice-remove { border: 0; padding: 4px 8px; background: transparent; color: var(--color-error-600); cursor: pointer; }
+.admission__choice-remove:disabled { cursor: not-allowed; opacity: 0.5; }
 
 .admission__exam-dates {
   display: grid;

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 	"os"
 
@@ -10,6 +11,9 @@ import (
 )
 
 func main() {
+	province := flag.String("province", "hanoi", "province seed to run: hanoi or hcm")
+	flag.Parse()
+
 	if err := config.LoadDotEnv(); err != nil {
 		log.Fatal("Unable to load the local environment file")
 	}
@@ -18,7 +22,17 @@ func main() {
 		log.Fatal(err)
 	}
 
-	content, err := os.ReadFile("../../database/postgresql/seed-province-hanoi.sql")
+	seedFile := "../../database/postgresql/seed-province-hanoi.sql"
+	switch *province {
+	case "hanoi":
+		seedFile = "../../database/postgresql/seed-province-hanoi.sql"
+	case "hcm":
+		seedFile = "../../database/postgresql/seed-province-hcm.sql"
+	default:
+		log.Fatalf("Unknown province %q; use hanoi or hcm", *province)
+	}
+
+	content, err := os.ReadFile(seedFile)
 	if err != nil {
 		log.Fatal("Unable to read province seed file")
 	}

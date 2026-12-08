@@ -92,7 +92,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="quota in filteredQuotas" :key="quota.id">
+              <tr v-for="quota in paginatedQuotas" :key="quota.id">
                 <td><code>{{ quota.schoolCode }}</code></td>
                 <td>{{ quota.schoolName }}</td>
                 <td>{{ quota.exam }}</td>
@@ -131,7 +131,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { provinceAdminApi, type ProvinceAdminQuota } from '@/services/api'
 import { useToast } from '@/composables/useToast'
@@ -190,11 +190,19 @@ const filteredQuotas = computed(() => {
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredQuotas.value.length / pageSize)))
+const paginatedQuotas = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return filteredQuotas.value.slice(start, start + pageSize)
+})
 
 const totalQuota = computed(() => quotas.value.reduce((sum, q) => sum + q.allocated, 0))
 const allocatedQuota = computed(() => quotas.value.reduce((sum, q) => sum + q.registered, 0))
 const remainingQuota = computed(() => quotas.value.reduce((sum, q) => sum + q.remaining, 0))
 const schoolsWithQuota = computed(() => new Set(quotas.value.map(q => q.schoolCode)).size)
+
+watch([searchQuery, examFilter, schoolFilter], () => {
+  currentPage.value = 1
+})
 
 onMounted(async () => {
   try {

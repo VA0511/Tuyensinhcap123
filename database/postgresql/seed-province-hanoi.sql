@@ -27,7 +27,9 @@ WHERE id IN (
     'a4000000-0000-4000-8000-000000000001',
     'a4000000-0000-4000-8000-000000000002',
     'a4000000-0000-4000-8000-000000000003',
-    'a4000000-0000-4000-8000-000000000004'
+    'a4000000-0000-4000-8000-000000000004',
+    'a4000000-0000-4000-8000-000000000005',
+    'a4000000-0000-4000-8000-000000000006'
 );
 
 DELETE FROM admissions.notifications
@@ -237,10 +239,16 @@ WHERE id = '40000000-0000-4000-8000-000000000001'
   AND student_code = 'HN-2026-TEST1';
 
 DELETE FROM admissions.student_guardians
-WHERE guardian_id = '50000000-0000-4000-8000-000000000001';
+WHERE guardian_id IN (
+    '40000000-0000-4000-8000-000000000001',
+    '50000000-0000-4000-8000-000000000001'
+);
 
 DELETE FROM admissions.guardians
-WHERE id = '50000000-0000-4000-8000-000000000001';
+WHERE id IN (
+    '40000000-0000-4000-8000-000000000001',
+    '50000000-0000-4000-8000-000000000001'
+);
 
 INSERT INTO admissions.students (
     id, account_id, student_code, first_name, last_name, date_of_birth,
@@ -279,7 +287,7 @@ INSERT INTO admissions.guardians (
 VALUES (
     '40000000-0000-4000-8000-000000000001',
     '30000000-0000-4000-8000-000000000005',
-    'Nguyễn Thị Lan', NULL, 'phu.huynh@example.invalid',
+    'Nguyễn Thị Lan', '09091234501', 'nguyen.thi.lan@example.com',
     'Kế toán', 'Quận Ba Đình, Hà Nội', 'mother'
 )
 ON CONFLICT (id) DO UPDATE SET
@@ -702,6 +710,136 @@ ON CONFLICT (id) DO UPDATE SET
     expires_at = EXCLUDED.expires_at,
     author_account_id = EXCLUDED.author_account_id,
     updated_at = NOW();
+
+INSERT INTO admissions.report_runs (
+    id, report_type, requested_by_account_id, parameters, status, created_at, completed_at
+)
+VALUES
+    (
+        'a4000000-0000-4000-8000-000000000001',
+        'school_admission_summary',
+        '30000000-0000-4000-8000-000000000003',
+        jsonb_build_object(
+            'school_id', '10000000-0000-4000-8000-000000000004',
+            'report_name', 'Tổng hợp hồ sơ tuyển sinh',
+            'period', 'Năm học 2026-2027',
+            'requested_by', 'Ban tuyển sinh trường'
+        ),
+        'completed',
+        TIMESTAMPTZ '2026-11-27 09:00:00+07',
+        TIMESTAMPTZ '2026-11-27 09:01:00+07'
+    ),
+    (
+        'a4000000-0000-4000-8000-000000000002',
+        'school_quota_summary',
+        '30000000-0000-4000-8000-000000000003',
+        jsonb_build_object(
+            'school_id', '10000000-0000-4000-8000-000000000004',
+            'report_name', 'Tổng hợp chỉ tiêu tuyển sinh',
+            'period', 'Năm học 2026-2027',
+            'requested_by', 'Ban tuyển sinh trường'
+        ),
+        'queued',
+        TIMESTAMPTZ '2026-11-28 09:00:00+07',
+        NULL
+    )
+ON CONFLICT (id) DO UPDATE SET
+    report_type = EXCLUDED.report_type,
+    requested_by_account_id = EXCLUDED.requested_by_account_id,
+    parameters = EXCLUDED.parameters,
+    status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at,
+    completed_at = EXCLUDED.completed_at;
+
+INSERT INTO admissions.report_runs (
+    id, report_type, requested_by_account_id, parameters, status, created_at, completed_at
+)
+VALUES
+    (
+        'a4000000-0000-4000-8000-000000000003',
+        'district_admission_summary',
+        '30000000-0000-4000-8000-000000000007',
+        jsonb_build_object(
+            'district_id', '10000000-0000-4000-8000-000000000002',
+            'report_name', 'Tổng hợp tuyển sinh quận Ba Đình',
+            'period', 'Năm học 2026-2027',
+            'requested_by', 'Phòng tuyển sinh quận Ba Đình'
+        ),
+        'completed',
+        TIMESTAMPTZ '2026-11-29 09:00:00+07',
+        TIMESTAMPTZ '2026-11-29 09:01:00+07'
+    ),
+    (
+        'a4000000-0000-4000-8000-000000000004',
+        'district_school_summary',
+        '30000000-0000-4000-8000-000000000007',
+        jsonb_build_object(
+            'district_id', '10000000-0000-4000-8000-000000000002',
+            'report_name', 'Tình hình trường học quận Ba Đình',
+            'period', 'Năm học 2026-2027',
+            'requested_by', 'Phòng tuyển sinh quận Ba Đình'
+        ),
+        'queued',
+        TIMESTAMPTZ '2026-11-30 09:00:00+07',
+        NULL
+    )
+ON CONFLICT (id) DO UPDATE SET
+    report_type = EXCLUDED.report_type,
+    requested_by_account_id = EXCLUDED.requested_by_account_id,
+    parameters = EXCLUDED.parameters,
+    status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at,
+    completed_at = EXCLUDED.completed_at;
+
+INSERT INTO admissions.report_runs (
+    id, report_type, requested_by_account_id, parameters, status, created_at, completed_at
+)
+VALUES (
+    'a4000000-0000-4000-8000-000000000005',
+    'province_admission_summary',
+    '30000000-0000-4000-8000-000000000002',
+    jsonb_build_object(
+        'province_code', 'HN',
+        'report_name', 'Tổng hợp tuyển sinh toàn thành phố',
+        'period', 'Năm học 2026-2027',
+        'requested_by', 'Sở Giáo dục và Đào tạo Hà Nội'
+    ),
+    'completed',
+    TIMESTAMPTZ '2026-12-01 09:00:00+07',
+    TIMESTAMPTZ '2026-12-01 09:01:00+07'
+)
+ON CONFLICT (id) DO UPDATE SET
+    report_type = EXCLUDED.report_type,
+    requested_by_account_id = EXCLUDED.requested_by_account_id,
+    parameters = EXCLUDED.parameters,
+    status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at,
+    completed_at = EXCLUDED.completed_at;
+
+INSERT INTO admissions.report_runs (
+    id, report_type, requested_by_account_id, parameters, status, created_at, completed_at
+)
+VALUES (
+    'a4000000-0000-4000-8000-000000000006',
+    'department_admission_summary',
+    '30000000-0000-4000-8000-000000000008',
+    jsonb_build_object(
+        'department_id', '10000000-0000-4000-8000-000000000001',
+        'report_name', 'Tổng hợp tuyển sinh Phòng GD&ĐT',
+        'period', 'Năm học 2026-2027',
+        'requested_by', 'Phòng Giáo dục và Đào tạo'
+    ),
+    'completed',
+    TIMESTAMPTZ '2026-12-02 09:00:00+07',
+    TIMESTAMPTZ '2026-12-02 09:01:00+07'
+)
+ON CONFLICT (id) DO UPDATE SET
+    report_type = EXCLUDED.report_type,
+    requested_by_account_id = EXCLUDED.requested_by_account_id,
+    parameters = EXCLUDED.parameters,
+    status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at,
+    completed_at = EXCLUDED.completed_at;
 
 INSERT INTO admissions.notifications (
     id, recipient_account_id, recipient_role, title, body, notification_type,

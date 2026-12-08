@@ -43,7 +43,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="app in paginatedApps" :key="app.id">
+              <tr v-for="app in paginatedApps" :key="app.key">
                 <td><code>{{ app.id }}</code></td>
                 <td>{{ app.student }}</td>
                 <td>{{ app.school }}</td>
@@ -71,12 +71,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { departmentAdminApi, type AdminApplication } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 
 interface Application {
+  key: string
   id: string
   student: string
   school: string
@@ -112,10 +113,15 @@ const filteredApps = computed(() => applications.value.filter(app => {
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredApps.value.length / pageSize)))
 const paginatedApps = computed(() => filteredApps.value.slice((currentPage.value - 1) * pageSize, currentPage.value * pageSize))
 
+watch([searchQuery, schoolFilter, statusFilter], () => {
+  currentPage.value = 1
+})
+
 onMounted(async () => {
   try {
     const records = await departmentAdminApi.listApplications()
     applications.value = records.map((application: AdminApplication) => ({
+      key: `${application.id}-${application.choice_number}`,
       id: application.application_no,
       student: application.student_name,
       school: application.school_name,

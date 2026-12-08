@@ -347,6 +347,16 @@ ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     updated_at = NOW();
 
+UPDATE core.accounts
+SET phone = '09091234501',
+    updated_at = NOW()
+WHERE id = '30000000-0000-4000-8000-000000000005';
+
+UPDATE core.accounts
+SET phone = '09091234512',
+    updated_at = NOW()
+WHERE id = '30000000-0000-4000-8000-000000000012';
+
 DELETE FROM core.account_roles
 WHERE account_id IN (
     '30000000-0000-4000-8000-000000000001',

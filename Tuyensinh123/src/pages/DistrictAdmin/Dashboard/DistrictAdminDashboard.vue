@@ -116,8 +116,7 @@
                 </td>
                 <td>
                   <div class="district-page__actions">
-                    <Button variant="ghost" size="sm" aria-label="Xem chi tiết" @click="handleRowAction(row[0] ?? '', 'view')">Xem</Button>
-                    <Button variant="outline" size="sm" aria-label="Chỉnh sửa" @click="handleRowAction(row[0] ?? '', 'edit')">Sửa</Button>
+                    <Button variant="ghost" size="sm" aria-label="Xem chi tiết" @click="handleRowAction(row[0] ?? '')">Xem</Button>
                   </div>
                 </td>
               </tr>
@@ -412,11 +411,7 @@ const handlePrimaryAction = () => {
   if (filename) downloadCsv(filename, [currentPageConfig.value.columns, ...currentPageConfig.value.rows])
 }
 
-const handleRowAction = (id: string, action: 'view' | 'edit') => {
-  if (action === 'edit') {
-    toast.info('Thao tác chỉnh sửa chưa được hỗ trợ cho vai trò Admin huyện.')
-    return
-  }
+const handleRowAction = (id: string) => {
   if (route.name === 'district-admin-schools') {
     const school = schools.value.find(item => item.code === id)
     if (school) toast.info(school.name, `${school.district_name} · ${school.address || 'Chưa có địa chỉ'} · ${school.phone || 'Chưa có số điện thoại'}`)

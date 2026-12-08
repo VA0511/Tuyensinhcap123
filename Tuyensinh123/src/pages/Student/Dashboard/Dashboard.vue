@@ -168,10 +168,6 @@ const quickActions = [
         <Card variant="elevated" padding="lg" class="dashboard__welcome-card">
           <div class="dashboard__welcome-content">
             <div class="dashboard__welcome-text">
-              <Badge variant="brand" size="sm" class="dashboard__welcome-badge">
-                <GraduationCapIcon class="icon" style="width: 12px; height: 12px;" aria-hidden="true" />
-                HỌC SINH
-              </Badge>
               <h1 id="hero-title" class="dashboard__welcome-name">{{ studentProfile.name }}</h1>
               <p class="dashboard__welcome-meta">
                 <span class="dashboard__welcome-code">Mã học sinh: <strong>{{ studentProfile.code }}</strong></span>

@@ -233,10 +233,6 @@ const calculateAge = (dob: string) => {
           <Card variant="elevated" padding="lg" class="profile__hero-card">
             <div class="profile__hero-content">
               <div class="profile__info">
-                <Badge variant="brand" size="sm" class="profile__role-badge">
-                  <GraduationCapIcon class="icon" style="width: 12px; height: 12px;" aria-hidden="true" />
-                  HỌC SINH
-                </Badge>
                 <h1 id="profile-name" class="profile__name">{{ student.fullName }}</h1>
                 <p class="profile__meta">
                   <span>Mã học sinh: <strong>{{ student.id }}</strong></span>
@@ -277,7 +273,6 @@ const calculateAge = (dob: string) => {
                   <div class="profile__info-item">
                     <dt>Ngày sinh</dt>
                     <dd>
-                      <CalendarIcon class="icon-inline" aria-hidden="true" />
                       {{ student.dob }} ({{ calculateAge(student.dob) }} tuổi)
                     </dd>
                   </div>
@@ -292,14 +287,12 @@ const calculateAge = (dob: string) => {
                   <div class="profile__info-item">
                     <dt>Mã học sinh</dt>
                     <dd>
-                      <BadgeCheckIcon class="icon-inline" aria-hidden="true" />
                       {{ student.id }}
                     </dd>
                   </div>
                   <div class="profile__info-item profile__info-item--full">
                     <dt>Địa chỉ thường trú</dt>
                     <dd>
-                      <MapPinIcon class="icon-inline" aria-hidden="true" />
                       {{ student.address }}
                     </dd>
                   </div>

@@ -84,8 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { provinceAdminApi, type AdminUnit } from '@/services/api'
 import { useToast } from '@/composables/useToast'
@@ -140,6 +139,10 @@ const totalPages = computed(() => Math.max(1, Math.ceil(filteredUnits.value.leng
 const paginatedUnits = computed(() => {
   const start = (currentPage.value - 1) * pageSize
   return filteredUnits.value.slice(start, start + pageSize)
+})
+
+watch([searchQuery, typeFilter, statusFilter], () => {
+  currentPage.value = 1
 })
 
 onMounted(async () => {

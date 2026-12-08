@@ -3,7 +3,7 @@
     <Card variant="elevated" padding="none" class="school-tab">
       <div class="school-tab__toolbar">
         <div class="school-tab__search"><MagnifyingGlassIcon class="icon" /><input v-model="search" type="search" placeholder="Tìm theo tên khối hoặc lớp" /></div>
-        <Button variant="primary" icon="DocumentPlusIcon" @click="openModal">Cập nhật chỉ tiêu</Button>
+        <Button variant="primary" icon="DocumentPlusIcon" :disabled="records.length === 0" @click="openFirstQuota()">Cập nhật chỉ tiêu</Button>
       </div>
       <div class="school-tab__stats">
         <div v-for="stat in stats" :key="stat.label"><span>{{ stat.label }}</span><strong>{{ stat.value }}</strong></div>
@@ -16,6 +16,9 @@
             <td><Badge :variant="quota.remaining_seats > 0 ? 'success' : 'error'" :dot="true">{{ quota.remaining_seats > 0 ? `Còn ${quota.remaining_seats}` : 'Đã đầy' }}</Badge></td>
             <td><Button variant="ghost" size="sm" icon="EditIcon" aria-label="Cập nhật chỉ tiêu" @click="openModal(quota)" /></td>
           </tr></tbody>
+          <tbody v-if="filtered.length === 0">
+            <tr><td colspan="6" class="school-tab__empty">{{ records.length === 0 ? 'Trường chưa có chỉ tiêu tuyển sinh.' : 'Không tìm thấy chỉ tiêu phù hợp.' }}</td></tr>
+          </tbody>
         </table>
       </div>
     </Card>
@@ -65,7 +68,11 @@ const stats = computed(() => {
 
 const load = async () => { try { records.value = await schoolAdminApi.listQuotas() } catch (error) { toast.error('Không thể tải chỉ tiêu', getError(error)) } }
 onMounted(load)
-const openModal = (quota?: SchoolQuota) => { editing.value = quota ?? records.value[0] ?? null; allocatedSeats.value = quota?.allocated_seats ?? 0; showModal.value = true }
+const openFirstQuota = () => {
+  const quota = records.value[0]
+  if (quota) openModal(quota)
+}
+const openModal = (quota: SchoolQuota) => { editing.value = quota; allocatedSeats.value = quota.allocated_seats; showModal.value = true }
 const closeModal = () => { showModal.value = false; editing.value = null; allocatedSeats.value = 0 }
 const save = async () => {
   if (!editing.value) return

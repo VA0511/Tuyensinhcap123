@@ -11,8 +11,8 @@
     <div class="role-badge">
       <div class="role-icon">PG</div>
       <div>
-        <strong>Phòng GD&ĐT Quận 1</strong>
-        <span>Mã phòng: PGD-001</span>
+        <strong>Phòng GD&ĐT</strong>
+        <span>Đơn vị được phân công</span>
       </div>
     </div>
 
