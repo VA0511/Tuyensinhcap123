@@ -22,6 +22,8 @@ func RegisterAuthRoutes(
 	auth.GET("/provinces", authHandler.ListProvinces)
 	auth.POST("/login", authHandler.Login)
 	auth.POST("/refresh", authHandler.RefreshToken)
+	// Moves the session of the given refresh token to another province.
+	auth.POST("/select-province", authHandler.SelectProvince)
 	auth.POST("/logout", authHandler.Logout)
 
 	// Protected routes
@@ -30,10 +32,25 @@ func RegisterAuthRoutes(
 	protected.GET("/me", authHandler.Me)
 }
 
-// RegisterRegistrationRoutes exposes public student self-registration. The
-// province is chosen here once; later sign-ins use it automatically.
+// RegisterMenuRoutes exposes the menu of the signed-in session: the gateway's
+// catalog items of the roles active in the session, filtered by permission.
+func RegisterMenuRoutes(api *echo.Group, menuHandler *handlers.MenuHandler) {
+	api.GET("/auth/menu", menuHandler.Menu, middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+}
+
+// RegisterRegistrationRoutes exposes public student self-registration (an
+// account shared by every province) and the provinces a signed-in student may
+// apply in. The province is chosen when applying (POST /auth/select-province).
 func RegisterRegistrationRoutes(api *echo.Group, registrationHandler *handlers.RegistrationHandler) {
 	api.POST("/auth/register", registrationHandler.RegisterStudent)
+	studentAccount := []echo.MiddlewareFunc{
+		middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())),
+		middleware.RequireRole("student"),
+	}
+	api.GET("/auth/student-provinces", registrationHandler.ListStudentProvinces, studentAccount...)
+	// Personal details of the shared account; usable before choosing a province.
+	api.GET("/auth/student-details", registrationHandler.GetStudentDetails, studentAccount...)
+	api.PUT("/auth/student-details", registrationHandler.UpdateStudentDetails, studentAccount...)
 }
 
 func RegisterAccountRoutes(
@@ -51,10 +68,14 @@ func RegisterAccountRoutes(
 	accounts.POST("/change-password", accountHandler.ChangePassword)
 }
 
+// RegisterStudentRoutes exposes the student's admission records. They live in
+// the node of the province the session uses: a shared student account must
+// choose a province first (POST /auth/select-province).
 func RegisterStudentRoutes(api *echo.Group, studentHandler *handlers.StudentHandler) {
 	students := api.Group("/students")
 	students.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
 	students.Use(middleware.RequireRole("student"))
+	students.Use(middleware.RequireProvince())
 
 	students.GET("/profile", studentHandler.GetProfile)
 	students.GET("/admission-options", studentHandler.GetAdmissionOptions)
@@ -90,6 +111,28 @@ func RegisterSchoolAdminRoutes(api *echo.Group, schoolAdminHandler *handlers.Sch
 	schoolAdmin.PUT("/settings", schoolAdminHandler.UpdateSchoolSettings)
 }
 
+// RegisterTeacherRoutes exposes a teacher's work in the school of their
+// assignment: processing and reviewing applications, looking them up, and
+// viewing the school's statistics and reports. Quotas, class assignment,
+// announcements and school settings stay with the school administrator.
+func RegisterTeacherRoutes(api *echo.Group, teacherHandler *handlers.SchoolAdminHandler) {
+	teacher := api.Group("/teacher")
+	teacher.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+	teacher.Use(middleware.RequireRole("teacher"))
+
+	teacher.GET("/dashboard", teacherHandler.Dashboard)
+	teacher.GET("/school", teacherHandler.GetSchoolSettings)
+
+	review := middleware.RequirePermission("application.review")
+	teacher.GET("/applications", teacherHandler.ListApplications, review)
+	teacher.GET("/applications/:id", teacherHandler.GetApplication, review)
+	teacher.PUT("/applications/:id/status", teacherHandler.UpdateApplicationStatus, review)
+	teacher.POST("/applications/bulk-status", teacherHandler.BulkUpdateApplicationStatus, review)
+
+	teacher.GET("/classes", teacherHandler.ListClasses, middleware.RequirePermission("class.manage"))
+	teacher.GET("/reports", teacherHandler.ListReports, middleware.RequirePermission("report.view"))
+}
+
 func RegisterDistrictAdminRoutes(api *echo.Group, districtAdminHandler *handlers.DistrictAdminHandler) {
 	districtAdmin := api.Group("/district-admin")
 	districtAdmin.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
@@ -99,6 +142,8 @@ func RegisterDistrictAdminRoutes(api *echo.Group, districtAdminHandler *handlers
 	districtAdmin.GET("/schools", districtAdminHandler.ListSchools)
 	districtAdmin.GET("/exams", districtAdminHandler.ListExams)
 	districtAdmin.GET("/applications", districtAdminHandler.ListApplications)
+	districtAdmin.POST("/applications/bulk-status", districtAdminHandler.ReviewApplications,
+		middleware.RequirePermission("application.review"))
 	districtAdmin.GET("/accounts", districtAdminHandler.ListAccounts)
 	districtAdmin.GET("/reports", districtAdminHandler.ListReports)
 }
@@ -106,14 +151,19 @@ func RegisterDistrictAdminRoutes(api *echo.Group, districtAdminHandler *handlers
 func RegisterManagementAdminRoutes(api *echo.Group, adminHandler *handlers.ManagementAdminHandler) {
 	jwtAuth := middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret()))
 
+	// A global system administrator works here too, in the province chosen
+	// for the session (POST /auth/select-province).
 	provinceAdmin := api.Group("/province-admin")
 	provinceAdmin.Use(jwtAuth)
-	provinceAdmin.Use(middleware.RequireRole("province_admin"))
+	provinceAdmin.Use(middleware.RequireAnyRole("province_admin", "system_admin"))
+	provinceAdmin.Use(middleware.RequireProvince())
 	provinceAdmin.GET("/dashboard", adminHandler.ProvinceDashboard)
 	provinceAdmin.GET("/units", adminHandler.ProvinceUnits)
 	provinceAdmin.GET("/schools", adminHandler.ProvinceSchools)
 	provinceAdmin.GET("/exams", adminHandler.ProvinceExams)
 	provinceAdmin.GET("/applications", adminHandler.ProvinceApplications)
+	provinceAdmin.POST("/applications/bulk-status", adminHandler.ProvinceReviewApplications,
+		middleware.RequirePermission("application.review"))
 	provinceAdmin.GET("/quotas", adminHandler.ProvinceQuotas)
 	provinceAdmin.GET("/accounts", adminHandler.ProvinceAccounts)
 	provinceAdmin.GET("/reports", adminHandler.ProvinceReports)
@@ -124,10 +174,30 @@ func RegisterManagementAdminRoutes(api *echo.Group, adminHandler *handlers.Manag
 	departmentAdmin.GET("/dashboard", adminHandler.DepartmentDashboard)
 	departmentAdmin.GET("/schools", adminHandler.DepartmentSchools)
 	departmentAdmin.GET("/applications", adminHandler.DepartmentApplications)
+	departmentAdmin.POST("/applications/bulk-status", adminHandler.DepartmentReviewApplications,
+		middleware.RequirePermission("application.review"))
+	// Department administrators view exam configuration (read-only).
+	departmentAdmin.GET("/exams", adminHandler.DepartmentExams)
 	departmentAdmin.GET("/quotas", adminHandler.DepartmentQuotas)
 	departmentAdmin.GET("/inspections", adminHandler.DepartmentInspections)
 	departmentAdmin.GET("/accounts", adminHandler.DepartmentAccounts)
 	departmentAdmin.GET("/reports", adminHandler.DepartmentReports)
+}
+
+// RegisterAdmissionSettingsRoutes exposes the province's admission settings:
+// edited by the province administrator (or a system administrator working in
+// the province, with settings.manage), viewed by department administrators.
+func RegisterAdmissionSettingsRoutes(api *echo.Group, handler *handlers.AdmissionSettingsHandler) {
+	jwtAuth := middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret()))
+
+	province := api.Group("/province-admin/settings")
+	province.Use(jwtAuth, middleware.RequireAnyRole("province_admin", "system_admin"), middleware.RequireProvince())
+	province.GET("", handler.ProvinceSettings)
+	province.PUT("", handler.UpdateProvinceSettings, middleware.RequirePermission("settings.manage"))
+
+	department := api.Group("/department-admin/settings")
+	department.Use(jwtAuth, middleware.RequireRole("department_admin"))
+	department.GET("", handler.DepartmentSettings)
 }
 
 // RegisterSystemAdminRoutes exposes gateway administration to global system
@@ -178,7 +248,8 @@ func RegisterUserManagementRoutes(api *echo.Group, userManagementHandler *handle
 func RegisterProvinceManagementRoutes(api *echo.Group, handler *handlers.ProvinceManagementHandler) {
 	provinceAdmin := api.Group("/province-admin")
 	provinceAdmin.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
-	provinceAdmin.Use(middleware.RequireRole("province_admin"))
+	provinceAdmin.Use(middleware.RequireAnyRole("province_admin", "system_admin"))
+	provinceAdmin.Use(middleware.RequireProvince())
 
 	examManage := middleware.RequirePermission("exam.manage")
 	provinceAdmin.GET("/academic-years", handler.ListAcademicYears, examManage)

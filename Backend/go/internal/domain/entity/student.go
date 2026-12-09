@@ -85,6 +85,17 @@ type StudentAdmissionSchool struct {
 type StudentAdmissionOptions struct {
 	Exams   []StudentAdmissionExam   `json:"exams"`
 	Schools []StudentAdmissionSchool `json:"schools"`
+	// MaxChoices is the number of school choices an application may list.
+	MaxChoices int `json:"max_choices"`
+	// Contact is the province's admission contact details and notice.
+	Contact *AdmissionContact `json:"contact,omitempty"`
+}
+
+// AdmissionContact is shown to students applying in a province.
+type AdmissionContact struct {
+	SupportEmail string `json:"support_email,omitempty"`
+	Hotline      string `json:"hotline,omitempty"`
+	Notice       string `json:"notice,omitempty"`
 }
 
 type StudentAdmissionResult struct {

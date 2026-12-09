@@ -179,7 +179,7 @@
             <div><span>Tổng hồ sơ</span><strong>{{ applications.length }}</strong></div><div><span>Chờ duyệt</span><strong>{{ applications.filter(application => ['Chờ duyệt', 'Đang xử lý'].includes(application.status)).length }}</strong></div><div><span>Đã duyệt</span><strong>{{ applications.filter(application => application.status === 'Đã duyệt').length }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã hồ sơ</th><th>Học sinh</th><th>Trường</th><th>Huyện/Phòng</th><th>Ngày nộp</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-            <tr v-for="application in filteredApplications" :key="application.key"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button></div></td></tr>
+            <tr v-for="application in filteredApplications" :key="application.key"><td><code>{{ application.id }}</code></td><td>{{ application.student }}</td><td>{{ application.school }}</td><td>{{ application.department }}</td><td>{{ application.date }}</td><td><span :class="['province-badge', application.statusClass]">{{ application.status }}</span></td><td><div class="province-actions"><button type="button" @click="viewProvinceApplication(application)">Xem</button><template v-if="canReview && application.pending"><button type="button" :disabled="reviewingApplication === application.uuid" @click="reviewProvinceApplication(application, 'approved')">Duyệt</button><button type="button" :disabled="reviewingApplication === application.uuid" @click="reviewProvinceApplication(application, 'rejected')">Từ chối</button></template></div></td></tr>
           </tbody></table></div>
         </div>
 
@@ -216,33 +216,36 @@
         </div>
 
         <div v-else-if="route.name === 'province-admin-settings'" class="province-settings-card">
-          <div class="province-settings-header"><h2>Cấu hình hệ thống tuyển sinh</h2><p>Thiết lập thông tin tỉnh và quy tắc tuyển sinh.</p></div>
+          <div class="province-settings-header"><h2>Cấu hình hệ thống tuyển sinh</h2><p>Thiết lập thông tin liên hệ và quy tắc tuyển sinh của tỉnh. Học sinh thấy các thông tin này khi đăng ký tuyển sinh.</p></div>
           <div class="province-settings-grid">
-            <label>Tên tỉnh/thành<input v-model="provinceSettings.name" type="text" /></label>
-            <label>Mã đơn vị<input v-model="provinceSettings.code" type="text" /></label>
-            <label>Email hỗ trợ<input v-model="provinceSettings.email" type="email" /></label>
-            <label>Hotline<input v-model="provinceSettings.hotline" type="tel" /></label>
-            <label>Năm học<input v-model="provinceSettings.schoolYear" type="text" /></label>
-            <label>Hạn nộp hồ sơ<input v-model="provinceSettings.deadline" type="date" /></label>
+            <label>Tên tỉnh/thành<input :value="provinceSettings.name" type="text" readonly /></label>
+            <label>Mã đơn vị<input :value="provinceSettings.code" type="text" readonly /></label>
+            <label>Email hỗ trợ<input v-model="provinceSettings.email" type="email" :disabled="!settingsEditable" placeholder="tuyensinh@example.gov.vn" /></label>
+            <label>Hotline<input v-model="provinceSettings.hotline" type="tel" :disabled="!settingsEditable" placeholder="1900 1234" /></label>
+            <label>Năm học<input :value="provinceSettings.schoolYear" type="text" readonly /></label>
+            <label>Số nguyện vọng tối đa<select v-model.number="provinceSettings.maxChoices" class="province-settings-select" :disabled="!settingsEditable"><option v-for="count in 5" :key="count" :value="count">{{ count }} nguyện vọng</option></select></label>
           </div>
-          <fieldset class="province-options"><legend>Quy tắc hệ thống</legend><label><input v-model="provinceSettings.requireReview" type="checkbox" /> Yêu cầu rà soát cấp sở trước công bố</label><label><input v-model="provinceSettings.autoNotify" type="checkbox" /> Tự động gửi thông báo thay đổi trạng thái</label></fieldset>
-          <div class="province-settings-actions"><button type="button" class="province-secondary" @click="resetProvinceSettings">Khôi phục</button><button type="button" class="province-primary" @click="saveProvinceSettings">Lưu cài đặt</button></div>
+          <fieldset class="province-options"><legend>Thông báo cho thí sinh</legend><textarea v-model="provinceSettings.notice" class="province-settings-notice" rows="4" maxlength="1000" :disabled="!settingsEditable" placeholder="Hiển thị trên trang đăng ký tuyển sinh của học sinh" /></fieldset>
+          <div class="province-settings-actions"><button type="button" class="province-secondary" :disabled="!settingsEditable || savingSettings" @click="resetProvinceSettings">Khôi phục</button><button type="button" class="province-primary" :disabled="!settingsEditable || savingSettings" @click="saveProvinceSettings">Lưu cài đặt</button></div>
         </div>
       </section>
   </PageLayout>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
-import { provinceAdminApi, provinceManagementApi, type AdminApplication, type AdminExam, type AdminSchool, type AdminReport, type DistrictAccount, type ExamDetail, type ProvinceAdminStats } from '@/services/api'
+import { provinceAdminApi, provinceManagementApi, type AdmissionSettingsResponse, type AdminApplication, type AdminExam, type AdminSchool, type AdminReport, type DistrictAccount, type ExamDetail, type ProvinceAdminStats } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 import ExamFormModal from '../Exams/ExamFormModal.vue'
 import { provinceErrorMessage } from '../provinceManagement'
 
 const route = useRoute()
 const toast = useToast()
+const authStore = useAuthStore()
+const canReview = computed(() => authStore.hasPermission('application.review'))
 const pageTitle = computed(() => String(route.meta.title ?? 'Tổng quan'))
 const pageDescription = computed(() => String(route.meta.description ?? 'Theo dõi tình hình tuyển sinh toàn tỉnh.'))
 const provinceStats = ref<ProvinceAdminStats>({ districts: 0, departments: 0, schools: 0, applications: 0, pending: 0, total_quota: 0, active_exams: 0 })
@@ -279,7 +282,7 @@ const mapExam = (exam: AdminExam) => ({
   id: exam.code, uuid: exam.id, rawStatus: exam.status, name: exam.name, date: formatDate(exam.exam_date),
   quota: exam.allocated_seats, registered: exam.application_count, status: label(exam.status), statusClass: statusClass(exam.status),
 })
-const applications = ref<Array<{ key: string; id: string; student: string; school: string; department: string; date: string; status: string; statusClass: string }>>([])
+const applications = ref<Array<{ key: string; uuid: string; id: string; student: string; school: string; department: string; date: string; status: string; statusClass: string; pending: boolean }>>([])
 const accounts = ref<Array<{ id: string; name: string; email: string; role: string; status: string; statusClass: string }>>([])
 const provinceReports = ref<Array<{ id: string; title: string; period: string; created: string; status: string; statusClass: string }>>([])
 
@@ -308,13 +311,41 @@ const filteredProvinceReports = computed(() => provinceReports.value.filter(repo
   (!provinceReportPeriod.value || report.period === provinceReportPeriod.value) &&
   (!provinceReportSearch.value || `${report.id} ${report.title}`.toLowerCase().includes(provinceReportSearch.value.toLowerCase()))
 ))
-const provinceSettings = ref({ name: '', code: '', email: '', hotline: '', schoolYear: '', deadline: '', requireReview: false, autoNotify: false })
-const defaultProvinceSettings = { ...provinceSettings.value }
+const provinceSettings = ref({ name: '', code: '', email: '', hotline: '', schoolYear: '', maxChoices: 3, notice: '' })
+const savedProvinceSettings = ref({ ...provinceSettings.value })
+const settingsEditable = ref(false)
+const savingSettings = ref(false)
+const applySettings = (response: AdmissionSettingsResponse) => {
+  provinceSettings.value = {
+    name: response.province_name, code: response.province_code, schoolYear: response.academic_year,
+    email: response.settings.support_email, hotline: response.settings.hotline,
+    maxChoices: response.settings.max_application_choices, notice: response.settings.notice,
+  }
+  savedProvinceSettings.value = { ...provinceSettings.value }
+  settingsEditable.value = response.editable
+}
 
 const roleLabels: Record<string, string> = {
   province_admin: 'Admin sở', department_admin: 'Admin phòng',
   district_admin: 'Admin huyện', school_admin: 'Admin trường',
 }
+
+const mapApplication = (application: AdminApplication) => ({
+  key: `${application.id}-${application.choice_number}`, uuid: application.id,
+  id: application.application_no, student: application.student_name, school: application.school_name,
+  department: application.district_name, date: formatDate(application.submitted_at),
+  status: label(application.status), statusClass: statusClass(application.status),
+  pending: ['submitted', 'under_review', 'needs_correction'].includes(application.status),
+})
+
+// The section pages share this component, which is kept when moving between
+// them: load the settings when their section is opened.
+watch(() => route.name, (name) => {
+  if (name !== 'province-admin-settings') return
+  provinceAdminApi.getSettings()
+    .then(applySettings)
+    .catch(() => toast.error('Không thể tải cài đặt', 'Vui lòng thử lại sau.'))
+}, { immediate: true })
 
 onMounted(async () => {
   const [statsResult, schoolsResult, examsResult, applicationsResult, accountsResult, reportsResult] = await Promise.allSettled([
@@ -327,12 +358,7 @@ onMounted(async () => {
   else toast.error('Không thể tải trường học', 'Vui lòng thử lại sau.')
   if (examsResult.status === 'fulfilled') exams.value = examsResult.value.map(mapExam)
   else toast.error('Không thể tải kỳ thi', 'Vui lòng thử lại sau.')
-  if (applicationsResult.status === 'fulfilled') applications.value = applicationsResult.value.map((application: AdminApplication) => ({
-    key: `${application.id}-${application.choice_number}`,
-    id: application.application_no, student: application.student_name, school: application.school_name,
-    department: application.district_name, date: formatDate(application.submitted_at),
-    status: label(application.status), statusClass: statusClass(application.status),
-  }))
+  if (applicationsResult.status === 'fulfilled') applications.value = applicationsResult.value.map(mapApplication)
   else toast.error('Không thể tải hồ sơ', 'Vui lòng thử lại sau.')
   if (accountsResult.status === 'fulfilled') accounts.value = accountsResult.value.map((account: DistrictAccount) => ({
     id: account.id, name: account.display_name, email: account.email ?? account.username,
@@ -420,8 +446,37 @@ const previewProvinceReport = (report: (typeof provinceReports.value)[number]) =
 const exportProvinceReport = (report: (typeof provinceReports.value)[number]) => exportCsv(`${report.id}.csv`,
   ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'],
   [[report.id, report.title, report.period, report.created, report.status]])
-const saveProvinceSettings = () => toast.info('Chưa hỗ trợ lưu cài đặt', 'API cài đặt hệ thống chưa được cung cấp.')
-const resetProvinceSettings = () => { provinceSettings.value = { ...defaultProvinceSettings } }
+const saveProvinceSettings = async () => {
+  savingSettings.value = true
+  try {
+    applySettings(await provinceAdminApi.updateSettings({
+      support_email: provinceSettings.value.email, hotline: provinceSettings.value.hotline,
+      notice: provinceSettings.value.notice, max_application_choices: provinceSettings.value.maxChoices,
+    }))
+    toast.success('Đã lưu cài đặt', 'Học sinh sẽ thấy thông tin mới khi đăng ký tuyển sinh.')
+  } catch (error) {
+    toast.error('Không thể lưu cài đặt', provinceErrorMessage(error, 'Vui lòng thử lại sau.'))
+  } finally {
+    savingSettings.value = false
+  }
+}
+const resetProvinceSettings = () => { provinceSettings.value = { ...savedProvinceSettings.value } }
+
+// Approves or rejects an application of the province, then reloads the list.
+const reviewingApplication = ref('')
+const reviewProvinceApplication = async (application: (typeof applications.value)[number], status: 'approved' | 'rejected') => {
+  if (status === 'rejected' && !confirm(`Từ chối hồ sơ ${application.id} của ${application.student}?`)) return
+  reviewingApplication.value = application.uuid
+  try {
+    await provinceAdminApi.reviewApplications({ application_ids: [application.uuid], status })
+    applications.value = (await provinceAdminApi.listApplications()).map(mapApplication)
+    toast.success(status === 'approved' ? 'Đã duyệt hồ sơ' : 'Đã từ chối hồ sơ', `${application.id} · ${application.student}`)
+  } catch (error) {
+    toast.error('Không thể cập nhật hồ sơ', provinceErrorMessage(error, 'Vui lòng thử lại sau.'))
+  } finally {
+    reviewingApplication.value = ''
+  }
+}
 </script>
 
 <style scoped>
@@ -578,7 +633,10 @@ const resetProvinceSettings = () => { provinceSettings.value = { ...defaultProvi
   font-weight: var(--weight-semibold);
   text-align: left;
 }
-.province-settings-grid input { width: 100%; height: 44px; min-height: 44px; text-align: left; }
+.province-settings-grid input,
+.province-settings-select { width: 100%; height: 44px; min-height: 44px; text-align: left; }
+.province-settings-grid input[readonly] { background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+.province-settings-notice { width: 100%; min-height: 96px; resize: vertical; font: inherit; text-align: left; }
 .province-options {
   display: grid;
   gap: var(--space-3);

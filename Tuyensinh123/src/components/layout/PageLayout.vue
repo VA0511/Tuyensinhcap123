@@ -16,6 +16,7 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'dashboard', label: 'Tổng quan', to: '/student/dashboard', icon: 'HomeIcon' },
     { id: 'admission', label: 'Đăng ký tuyển sinh', to: '/student/admission', icon: 'DocumentPlusIcon' },
     { id: 'profile', label: 'Hồ sơ học sinh', to: '/student/profile', icon: 'UserCircleIcon' },
+    { id: 'account', label: 'Thông tin cá nhân', to: '/student/account', icon: 'UserIcon' },
     { id: 'result', label: 'Tra cứu kết quả', to: '/student/result', icon: 'MagnifyingGlassIcon' }
   ],
   schooladmin: [
@@ -28,11 +29,17 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'reports', label: 'Báo cáo trường', to: '/school-admin/reports', icon: 'ChartBarIcon' },
     { id: 'settings', label: 'Cài đặt trường', to: '/school-admin/settings', icon: 'CogIcon' }
   ],
+  teacher: [
+    { id: 'dashboard', label: 'Tổng quan', to: '/teacher/dashboard', icon: 'HomeIcon' },
+    { id: 'applications', label: 'Xử lý & duyệt hồ sơ', to: '/teacher/applications', icon: 'DocumentListIcon', permission: 'application.review' },
+    { id: 'reports', label: 'Báo cáo & thống kê', to: '/teacher/reports', icon: 'ChartBarIcon', permission: 'report.view' }
+  ],
   departmentadmin: [
     { id: 'dashboard', label: 'Tổng quan phòng', to: '/department-admin/dashboard', icon: 'HomeIcon' },
     { id: 'schools', label: 'Trường trong quản lý', to: '/department-admin/schools', icon: 'BuildingOfficeIcon' },
     { id: 'applications', label: 'Hồ sơ học sinh', to: '/department-admin/applications', icon: 'DocumentListIcon' },
     { id: 'quotas', label: 'Chỉ tiêu phân bổ', to: '/department-admin/quotas', icon: 'ChartBarIcon' },
+    { id: 'exams', label: 'Kỳ thi tuyển sinh', to: '/department-admin/exams', icon: 'ClipboardDocumentListIcon' },
     { id: 'inspections', label: 'Kiểm tra hồ sơ', to: '/department-admin/inspections', icon: 'ShieldCheckIcon' },
     { id: 'reports', label: 'Báo cáo phòng', to: '/department-admin/reports', icon: 'ChartBarIcon' },
     { id: 'settings', label: 'Cài đặt phòng', to: '/department-admin/settings', icon: 'CogIcon' },
@@ -57,7 +64,9 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'accounts', label: 'Tài khoản quản trị', to: '/province-admin/accounts', icon: 'UserCircleIcon' },
     { id: 'reports', label: 'Báo cáo & thống kê', to: '/province-admin/reports', icon: 'ChartBarIcon' },
     { id: 'settings', label: 'Cài đặt hệ thống', to: '/province-admin/settings', icon: 'CogIcon' },
-    { id: 'users', label: 'Quản lý người dùng', to: '/province-admin/users', icon: 'UsersIcon', permission: 'account.manage' }
+    { id: 'users', label: 'Quản lý người dùng', to: '/province-admin/users', icon: 'UsersIcon', permission: 'account.manage' },
+    // Shown to a system administrator working in the province.
+    { id: 'system', label: 'Quản trị hệ thống', to: '/admin/dashboard', icon: 'CogIcon', permission: 'system.manage' }
   ],
   systemadmin: [
     { id: 'dashboard', label: 'Tổng quan hệ thống', to: '/admin/dashboard', icon: 'HomeIcon' },
@@ -77,6 +86,7 @@ const role = computed(() => {
   const path = route.path
   if (path.startsWith('/student')) return 'student'
   if (path.startsWith('/school-admin')) return 'schooladmin'
+  if (path.startsWith('/teacher')) return 'teacher'
   if (path.startsWith('/department-admin')) return 'departmentadmin'
   if (path.startsWith('/district-admin')) return 'districtadmin'
   if (path.startsWith('/province-admin')) return 'provinceadmin'
@@ -84,15 +94,34 @@ const role = computed(() => {
   return 'student'
 })
 
-// Menu by permission: items that declare a permission are shown only when the
-// signed-in user's token grants it.
-const navigation = computed(() => (navigationConfig[role.value] || navigationConfig.student || [])
-  .filter(item => !item.permission || authStore.hasPermission(item.permission)))
+// Role whose menu each area shows.
+const areaRoles: Record<string, string> = {
+  student: 'student',
+  schooladmin: 'school_admin',
+  teacher: 'teacher',
+  departmentadmin: 'department_admin',
+  districtadmin: 'district_admin',
+  provinceadmin: 'province_admin',
+  systemadmin: 'system_admin',
+}
+
+// Menu by permission. The gateway returns the session's menu (its active roles'
+// items, filtered by permission); the built-in menu below is used when it
+// could not be loaded, keeping only items whose permission the token grants.
+const navigation = computed<NavItem[]>(() => {
+  const serverItems = (authStore.menu || []).filter(item => item.role_code === areaRoles[role.value])
+  if (serverItems.length) {
+    return serverItems.map(item => ({ id: item.key, label: item.label, to: item.path, icon: item.icon }))
+  }
+  return (navigationConfig[role.value] || navigationConfig.student || [])
+    .filter(item => !item.permission || authStore.hasPermission(item.permission))
+})
 
 // User info (in real app, get from auth store)
 const roleLabels: Record<string, string> = {
   student: 'Học sinh',
   schooladmin: 'Admin trường',
+  teacher: 'Giáo viên',
   departmentadmin: 'Admin phòng',
   districtadmin: 'Admin huyện',
   provinceadmin: 'Admin sở',
@@ -100,8 +129,8 @@ const roleLabels: Record<string, string> = {
 }
 
 const user = computed(() => ({
-  name: props.userName || (role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : role.value === 'systemadmin' ? 'Quản trị hệ thống' : 'Nguyễn Văn A'),
-  email: role.value === 'districtadmin' ? 'district@example.com' : role.value === 'schooladmin' ? 'school@example.com' : role.value === 'departmentadmin' ? 'department@example.com' : role.value === 'provinceadmin' ? 'province@example.com' : role.value === 'systemadmin' ? 'admin@example.com' : 'student@example.com',
+  name: props.userName || (role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'teacher' ? 'Giáo viên' :role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : role.value === 'systemadmin' ? 'Quản trị hệ thống' : 'Nguyễn Văn A'),
+  email: role.value === 'districtadmin' ? 'district@example.com' : role.value === 'schooladmin' ? 'school@example.com' : role.value === 'teacher' ? 'teacher@example.com' :role.value === 'departmentadmin' ? 'department@example.com' : role.value === 'provinceadmin' ? 'province@example.com' : role.value === 'systemadmin' ? 'admin@example.com' : 'student@example.com',
   avatar: null,
   role: roleLabels[role.value] || 'Học sinh'
 }))

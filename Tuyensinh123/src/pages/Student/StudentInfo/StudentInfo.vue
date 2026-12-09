@@ -6,8 +6,14 @@ import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Alert from '@/components/ui/Alert.vue'
 import { UserCircleIcon, CalendarIcon, MapPinIcon, PhoneIcon, MailIcon, BadgeCheckIcon, BuildingOfficeIcon, GraduationCapIcon, AwardIcon, ShieldCheckIcon, ArrowRightIcon, ClockIcon, UsersIcon, XIcon, AlertCircleIcon, InfoIcon } from '@/components/ui/icons'
+import { useRouter } from 'vue-router'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 import { studentApi, type StudentAdmissionResult, type StudentApplication } from '@/services/api'
+
+const router = useRouter()
+// Student records live in the node of the province the session uses.
+const authStore = useAuthStore()
 
 const { error } = useToast()
 const loadError = ref('')
@@ -166,6 +172,8 @@ const applyApplication = (application: StudentApplication | undefined, result?: 
 }
 
 onMounted(async () => {
+  // Nothing to load before the shared student account chooses a province.
+  if (!authStore.provinceCode) return
   const [profileResult, applicationResult, resultsResult] = await Promise.allSettled([
     studentApi.getProfile(),
     studentApi.listApplications(),
@@ -235,6 +243,15 @@ const calculateAge = (dob: string) => {
 <template>
   <PageLayout title="Hồ sơ học sinh" subtitle="Thông tin chi tiết hồ sơ tuyển sinh của bạn">
     <template #default>
+      <Alert
+        v-if="!authStore.provinceCode"
+        type="info"
+        title="Chưa chọn tỉnh/thành phố"
+        :action="{ label: 'Chọn tỉnh/thành phố', variant: 'primary' }"
+        @action="router.push('/student/admission')"
+      >
+        Hồ sơ học sinh và kết quả được lưu theo từng tỉnh/thành phố. Chọn tỉnh/thành phố khi đăng ký tuyển sinh để xem.
+      </Alert>
       <Alert v-if="loadError" type="warning" title="Dữ liệu chưa đầy đủ">{{ loadError }}</Alert>
       <div class="profile__container">
         <!-- Hero Profile Card -->
@@ -251,6 +268,9 @@ const calculateAge = (dob: string) => {
               </div>
 
               <div class="profile__actions">
+                <Button variant="outline" size="lg" icon="EditIcon" @click="$router.push('/student/account')">
+                  Sửa thông tin
+                </Button>
                 <Button variant="primary" size="lg" icon="DocumentPlusIcon" @click="$router.push('/student/admission')">
                   Đăng ký tuyển sinh
                 </Button>

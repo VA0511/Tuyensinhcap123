@@ -34,13 +34,13 @@ type LoginResponse struct {
 	ProvinceCode string `json:"province_code"`
 }
 
-// RegisterStudentRequest creates a shared student account in one province.
+// RegisterStudentRequest creates a student account shared by every province.
+// The province is chosen later, when the student applies for admission.
 type RegisterStudentRequest struct {
-	ProvinceCode string `json:"province_code"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	LastName     string `json:"last_name"`
-	FirstName    string `json:"first_name"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	LastName  string `json:"last_name"`
+	FirstName string `json:"first_name"`
 	// DateOfBirth uses the YYYY-MM-DD format.
 	DateOfBirth string `json:"date_of_birth"`
 	Gender      string `json:"gender,omitempty"`
@@ -63,11 +63,69 @@ type RegisterGuardianRequest struct {
 
 // RegisterStudentResponse describes the created student account.
 type RegisterStudentResponse struct {
-	AccountID    string `json:"account_id"`
-	Username     string `json:"username"`
-	DisplayName  string `json:"display_name"`
+	AccountID   string `json:"account_id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+}
+
+// StudentProvinceResponse is a province a student may apply in.
+type StudentProvinceResponse struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// Enrolled is true when the province already holds the student's record.
+	Enrolled    bool    `json:"enrolled"`
+	StudentCode *string `json:"student_code,omitempty"`
+	// Current is true for the province the session uses.
+	Current bool `json:"current"`
+}
+
+// StudentDetailsRequest is the personal details a student edits after
+// registration (the same fields as at registration, without the credentials).
+type StudentDetailsRequest struct {
+	LastName  string `json:"last_name"`
+	FirstName string `json:"first_name"`
+	// DateOfBirth uses the YYYY-MM-DD format.
+	DateOfBirth string                  `json:"date_of_birth"`
+	Gender      string                  `json:"gender,omitempty"`
+	Email       string                  `json:"email,omitempty"`
+	Phone       string                  `json:"phone,omitempty"`
+	Guardian    RegisterGuardianRequest `json:"guardian"`
+}
+
+// StudentDetailsResponse is a student's personal details.
+type StudentDetailsResponse struct {
+	LastName    string `json:"last_name"`
+	FirstName   string `json:"first_name"`
+	DateOfBirth string `json:"date_of_birth,omitempty"`
+	Gender      string `json:"gender,omitempty"`
+	Email       string `json:"email,omitempty"`
+	Phone       string `json:"phone,omitempty"`
+	// Guardian is omitted when none is stored.
+	Guardian *RegisterGuardianRequest `json:"guardian,omitempty"`
+	// Complete is false when the student still has to fill the details in.
+	Complete bool `json:"complete"`
+	// UnsyncedProvinces lists, after an edit, the provinces whose student
+	// record could not be updated yet.
+	UnsyncedProvinces []string `json:"unsynced_provinces,omitempty"`
+}
+
+// AdmissionSettingsResponse is a province's admission settings with the
+// province (and, for a department administrator, the department) they apply to.
+type AdmissionSettingsResponse struct {
+	ProvinceCode   string `json:"province_code"`
+	ProvinceName   string `json:"province_name"`
+	AcademicYear   string `json:"academic_year"`
+	DepartmentCode string `json:"department_code,omitempty"`
+	DepartmentName string `json:"department_name,omitempty"`
+	// Editable is true when the caller may change the settings.
+	Editable bool `json:"editable"`
+	Settings any  `json:"settings"`
+}
+
+// SelectProvinceRequest moves a session to another province.
+type SelectProvinceRequest struct {
+	RefreshToken string `json:"refresh_token"`
 	ProvinceCode string `json:"province_code"`
-	StudentCode  string `json:"student_code"`
 }
 
 // RefreshTokenRequest represents the refresh token request payload
@@ -93,6 +151,8 @@ type AccountResponse struct {
 	Roles       []RoleResponse `json:"roles"`
 	// Permissions active in the signed-in province (menu and route checks).
 	Permissions []string `json:"permissions"`
+	// ProvinceCode is the province the session uses (empty for the gateway).
+	ProvinceCode string `json:"province_code"`
 }
 
 // RoleResponse represents a role in responses

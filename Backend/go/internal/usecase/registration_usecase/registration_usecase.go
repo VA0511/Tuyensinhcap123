@@ -1,11 +1,16 @@
-// Package registration_usecase lets students create their own shared account.
+// Package registration_usecase manages the shared student accounts.
 //
 // A student account is not created by an administrator: the student registers
-// once and chooses the province at that moment. The account gets the
-// province-scoped "student" role and a student record in that province's
-// database, so every later sign-in is routed to the same province without
-// choosing it again. There are no parent accounts: the parent or guardian is
-// entered at registration and stored as the student's primary guardian.
+// once, without choosing a province. The account gets the global "student"
+// role, and the personal details entered at registration (date of birth,
+// gender, parent or guardian) are kept with it in the gateway.
+//
+// The province is chosen when the student applies for admission: EnrollStudent
+// creates the student record in that province's node from those details and
+// records the province in the gateway, so later sign-ins reopen it. The
+// student record, applications and results stay in the province nodes. There
+// are no parent accounts: the parent or guardian is the student's primary
+// guardian in each node.
 package registration_usecase
 
 import (
@@ -27,6 +32,9 @@ var (
 	ErrUsernameTaken       = errors.New("username is already used")
 	ErrEmailTaken          = errors.New("email is already used")
 	ErrProvinceUnavailable = errors.New("province is unavailable")
+	// ErrStudentIdentityMissing is returned when a student must be enrolled in
+	// a province but neither the gateway nor any node holds their details.
+	ErrStudentIdentityMissing = errors.New("student personal details are missing")
 )
 
 // ValidationError reports invalid input; its message is safe to return to clients.
@@ -59,25 +67,37 @@ type GuardianInput struct {
 }
 
 type RegisterStudentInput struct {
-	ProvinceCode string
-	Username     string
-	Password     string
-	LastName     string
-	FirstName    string
-	DateOfBirth  string // YYYY-MM-DD
-	Gender       string
-	Email        string
-	Phone        string
-	Guardian     GuardianInput
-	IPAddress    string
+	Username    string
+	Password    string
+	LastName    string
+	FirstName   string
+	DateOfBirth string // YYYY-MM-DD
+	Gender      string
+	Email       string
+	Phone       string
+	Guardian    GuardianInput
+	IPAddress   string
 }
 
 type RegisteredStudent struct {
-	AccountID    uuid.UUID
-	Username     string
-	DisplayName  string
-	ProvinceCode string
-	StudentCode  string
+	AccountID   uuid.UUID
+	Username    string
+	DisplayName string
+}
+
+// StudentProvinceOption is a province a student may apply in.
+type StudentProvinceOption struct {
+	Code string
+	Name string
+	// Enrolled is true when the province node already holds the student's record.
+	Enrolled    bool
+	StudentCode *string
+}
+
+// ProfileReader reads a student record from the province node selected by the
+// context; it is used to recover the details of older accounts.
+type ProfileReader interface {
+	GetProfile(ctx context.Context, accountID uuid.UUID) (*entity.StudentProfile, error)
 }
 
 // RouteChecker reports whether a province can currently be routed to a node.
@@ -95,7 +115,12 @@ type AccountCleaner interface {
 type Dependencies struct {
 	Accounts repository.AccountRepository
 	Users    AccountCleaner
+	// Students writes student records to the province nodes.
 	Students repository.StudentRegistrationRepository
+	// StudentAccounts keeps identities and provinces of student accounts in the gateway.
+	StudentAccounts repository.StudentAccountRepository
+	// Profiles reads student records from the province nodes.
+	Profiles ProfileReader
 	Routes   RouteChecker
 	// HashPassword hashes the new account password (auth use case).
 	HashPassword func(password string) (string, error)
@@ -107,6 +132,20 @@ type Dependencies struct {
 
 type RegistrationUseCase interface {
 	RegisterStudent(ctx context.Context, input RegisterStudentInput) (*RegisteredStudent, error)
+	// EnrollStudent makes sure the province node holds the student's record,
+	// creating it from the gateway details the first time, and marks the
+	// province as the one used last.
+	EnrollStudent(ctx context.Context, accountID uuid.UUID, provinceCode string) error
+	// LastStudentProvince returns the available province the student used
+	// last, or "" when there is none.
+	LastStudentProvince(ctx context.Context, accountID uuid.UUID) (string, error)
+	// ListStudentProvinces lists the provinces a student may apply in.
+	ListStudentProvinces(ctx context.Context, accountID uuid.UUID) ([]StudentProvinceOption, error)
+	// GetStudentDetails returns the student's personal details.
+	GetStudentDetails(ctx context.Context, accountID uuid.UUID) (*StudentDetails, error)
+	// UpdateStudentDetails saves edited personal details in the gateway and
+	// updates the student records in every province the student applied in.
+	UpdateStudentDetails(ctx context.Context, accountID uuid.UUID, input StudentDetailsInput) (*UpdatedStudentDetails, error)
 }
 
 type registrationUseCase struct {
@@ -121,24 +160,20 @@ func NewRegistrationUseCase(deps Dependencies) RegistrationUseCase {
 }
 
 type studentFields struct {
-	provinceCode string
-	username     string
-	firstName    string
-	lastName     string
-	displayName  string
-	dateOfBirth  time.Time
-	gender       *string
-	email        *string
-	phone        *string
-	guardian     repository.NewGuardianRecord
+	username    string
+	firstName   string
+	lastName    string
+	displayName string
+	dateOfBirth time.Time
+	gender      *string
+	email       *string
+	phone       *string
+	guardian    repository.NewGuardianRecord
 }
 
 func (u *registrationUseCase) RegisterStudent(ctx context.Context, input RegisterStudentInput) (*RegisteredStudent, error) {
 	fields, err := u.validate(input)
 	if err != nil {
-		return nil, err
-	}
-	if err := u.checkProvince(ctx, fields.provinceCode); err != nil {
 		return nil, err
 	}
 	if err := u.ensureAvailable(ctx, fields.username, fields.email); err != nil {
@@ -163,56 +198,193 @@ func (u *registrationUseCase) RegisterStudent(ctx context.Context, input Registe
 		return nil, err
 	}
 
-	// The account and its role live in the central database, the student
-	// record in the province database: undo the account if a step fails.
-	province := fields.provinceCode
+	// The shared account holds the global student role and the personal
+	// details; no province node is written until the student applies.
 	if err := u.deps.Accounts.AddRole(ctx, &entity.AccountRole{
-		AccountID: account.ID, RoleCode: studentRole, Scope: entity.RoleScopeProvince, ProvinceCode: &province,
+		AccountID: account.ID, RoleCode: studentRole, Scope: entity.RoleScopeGlobal,
 	}); err != nil {
 		u.rollback(ctx, account.ID)
 		return nil, err
 	}
-	studentCode, err := u.deps.Students.CreateStudentRecord(u.deps.WithProvince(ctx, province), repository.NewStudentRecord{
+	if err := u.deps.StudentAccounts.SaveIdentity(ctx, repository.StudentIdentity{
 		AccountID: account.ID, FirstName: fields.firstName, LastName: fields.lastName,
 		DateOfBirth: fields.dateOfBirth, Gender: fields.gender, Guardian: &fields.guardian,
-	})
-	if err != nil {
+	}); err != nil {
 		u.rollback(ctx, account.ID)
-		if errors.Is(err, repository.ErrProvinceDatabaseUnavailable) {
-			return nil, ErrProvinceUnavailable
-		}
 		return nil, err
 	}
 
 	if err := u.deps.Users.WriteAuditLog(ctx, repository.AuditEntry{
-		ActorAccountID: account.ID, ProvinceCode: &province, Action: "account.register",
+		ActorAccountID: account.ID, Action: "account.register",
 		EntityType: "account", EntityID: account.ID.String(), IPAddress: input.IPAddress,
-		Details: map[string]any{"username": account.Username, "role_code": studentRole, "student_code": studentCode},
+		Details: map[string]any{"username": account.Username, "role_code": studentRole},
 	}); err != nil {
 		log.Printf("Unable to write registration audit log: %v", err)
 	}
 
-	return &RegisteredStudent{
-		AccountID: account.ID, Username: account.Username, DisplayName: account.DisplayName,
-		ProvinceCode: province, StudentCode: studentCode,
-	}, nil
+	return &RegisteredStudent{AccountID: account.ID, Username: account.Username, DisplayName: account.DisplayName}, nil
+}
+
+func (u *registrationUseCase) EnrollStudent(ctx context.Context, accountID uuid.UUID, provinceCode string) error {
+	provinceCode = strings.ToUpper(strings.TrimSpace(provinceCode))
+	if err := u.checkProvince(ctx, provinceCode); err != nil {
+		return err
+	}
+	enrolled, err := u.deps.StudentAccounts.ListProvinces(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	for _, province := range enrolled {
+		if strings.EqualFold(province.ProvinceCode, provinceCode) {
+			return u.deps.StudentAccounts.SaveProvince(ctx, accountID, provinceCode, nil)
+		}
+	}
+
+	identity, err := u.studentIdentity(ctx, accountID, enrolled)
+	if err != nil {
+		return err
+	}
+	var studentCode *string
+	code, err := u.deps.Students.CreateStudentRecord(u.deps.WithProvince(ctx, provinceCode), repository.NewStudentRecord{
+		AccountID: accountID, FirstName: identity.FirstName, LastName: identity.LastName,
+		DateOfBirth: identity.DateOfBirth, Gender: identity.Gender, Guardian: identity.Guardian,
+	})
+	switch {
+	case err == nil:
+		studentCode = &code
+	case errors.Is(err, repository.ErrStudentRecordExists):
+		// The node already holds the record (e.g. created before the gateway
+		// tracked provinces): only record the province.
+	case errors.Is(err, repository.ErrProvinceDatabaseUnavailable):
+		return ErrProvinceUnavailable
+	default:
+		return err
+	}
+	if err := u.deps.StudentAccounts.SaveProvince(ctx, accountID, provinceCode, studentCode); err != nil {
+		return err
+	}
+
+	details := map[string]any{"province_code": provinceCode}
+	if studentCode != nil {
+		details["student_code"] = *studentCode
+	}
+	if err := u.deps.Users.WriteAuditLog(ctx, repository.AuditEntry{
+		ActorAccountID: accountID, ProvinceCode: &provinceCode, Action: "student.enroll",
+		EntityType: "account", EntityID: accountID.String(), Details: details,
+	}); err != nil {
+		log.Printf("Unable to write enrollment audit log: %v", err)
+	}
+	return nil
+}
+
+// studentIdentity returns the student's details from the gateway. Accounts
+// registered before the details were kept there are recovered from the record
+// in a province they already use, and the details are saved for next time.
+func (u *registrationUseCase) studentIdentity(ctx context.Context, accountID uuid.UUID, enrolled []repository.StudentProvince) (*repository.StudentIdentity, error) {
+	identity, err := u.deps.StudentAccounts.GetIdentity(ctx, accountID)
+	if err == nil {
+		return identity, nil
+	}
+	if !errors.Is(err, repository.ErrStudentIdentityNotFound) {
+		return nil, err
+	}
+	if u.deps.Profiles == nil {
+		return nil, ErrStudentIdentityMissing
+	}
+	for _, province := range enrolled {
+		code := strings.ToUpper(strings.TrimSpace(province.ProvinceCode))
+		profile, err := u.deps.Profiles.GetProfile(u.deps.WithProvince(ctx, code), accountID)
+		if err != nil {
+			log.Printf("Unable to read the %s student record of %s: %v", province.ProvinceCode, accountID, err)
+			continue
+		}
+		recovered := repository.StudentIdentity{
+			AccountID: accountID, FirstName: profile.FirstName, LastName: profile.LastName,
+			DateOfBirth: profile.DateOfBirth, Gender: profile.Gender,
+		}
+		if guardian := profile.Guardian; guardian != nil && relationships[guardian.Relationship] {
+			recovered.Guardian = &repository.NewGuardianRecord{
+				FullName: guardian.FullName, Relationship: guardian.Relationship, Phone: guardian.Phone,
+				Email: guardian.Email, Occupation: guardian.Occupation, Address: guardian.Address,
+			}
+		}
+		if err := u.deps.StudentAccounts.SaveIdentity(ctx, recovered); err != nil {
+			return nil, err
+		}
+		return &recovered, nil
+	}
+	return nil, ErrStudentIdentityMissing
+}
+
+func (u *registrationUseCase) LastStudentProvince(ctx context.Context, accountID uuid.UUID) (string, error) {
+	enrolled, err := u.deps.StudentAccounts.ListProvinces(ctx, accountID)
+	if err != nil {
+		return "", err
+	}
+	for _, province := range enrolled {
+		code := strings.ToUpper(strings.TrimSpace(province.ProvinceCode))
+		err := u.checkProvince(ctx, code)
+		if err == nil {
+			return code, nil
+		}
+		if !errors.Is(err, ErrProvinceUnavailable) {
+			return "", err
+		}
+	}
+	return "", nil
+}
+
+func (u *registrationUseCase) ListStudentProvinces(ctx context.Context, accountID uuid.UUID) ([]StudentProvinceOption, error) {
+	provinces, err := u.deps.Accounts.ListActiveProvinces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	enrolled, err := u.deps.StudentAccounts.ListProvinces(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	codes := make(map[string]*string, len(enrolled))
+	for _, province := range enrolled {
+		codes[strings.ToUpper(province.ProvinceCode)] = province.StudentCode
+	}
+
+	options := make([]StudentProvinceOption, 0, len(provinces))
+	for _, province := range provinces {
+		if u.deps.Routes != nil {
+			if _, err := u.deps.Routes.ResolveYear(ctx, province.Code, ""); err != nil {
+				continue
+			}
+		}
+		studentCode, ok := codes[strings.ToUpper(province.Code)]
+		options = append(options, StudentProvinceOption{
+			Code: province.Code, Name: province.Name, Enrolled: ok, StudentCode: studentCode,
+		})
+	}
+	return options, nil
 }
 
 func (u *registrationUseCase) validate(input RegisterStudentInput) (studentFields, error) {
-	fields := studentFields{
-		provinceCode: strings.ToUpper(strings.TrimSpace(input.ProvinceCode)),
-		username:     strings.TrimSpace(input.Username),
-		lastName:     strings.Join(strings.Fields(input.LastName), " "),
-		firstName:    strings.Join(strings.Fields(input.FirstName), " "),
-	}
-	if fields.provinceCode == "" {
-		return fields, invalid("Province is required")
-	}
-	if !usernamePattern.MatchString(fields.username) {
-		return fields, invalid("Username must be 3-60 letters, digits, '.', '_' or '-'")
+	username := strings.TrimSpace(input.Username)
+	if !usernamePattern.MatchString(username) {
+		return studentFields{}, invalid("Username must be 3-60 letters, digits, '.', '_' or '-'")
 	}
 	if len(input.Password) < 8 || len(input.Password) > 72 {
-		return fields, invalid("Password must be 8-72 characters")
+		return studentFields{}, invalid("Password must be 8-72 characters")
+	}
+	fields, err := u.validateDetails(StudentDetailsInput{
+		LastName: input.LastName, FirstName: input.FirstName, DateOfBirth: input.DateOfBirth,
+		Gender: input.Gender, Email: input.Email, Phone: input.Phone, Guardian: input.Guardian,
+	})
+	fields.username = username
+	return fields, err
+}
+
+// validateDetails checks the personal details entered at registration or
+// when the student edits them.
+func (u *registrationUseCase) validateDetails(input StudentDetailsInput) (studentFields, error) {
+	fields := studentFields{
+		lastName:  strings.Join(strings.Fields(input.LastName), " "),
+		firstName: strings.Join(strings.Fields(input.FirstName), " "),
 	}
 	if fields.lastName == "" || fields.firstName == "" ||
 		utf8.RuneCountInString(fields.lastName) > 120 || utf8.RuneCountInString(fields.firstName) > 120 {
@@ -298,6 +470,9 @@ func validateGuardian(input GuardianInput) (repository.NewGuardianRecord, error)
 
 // checkProvince accepts only an active province routed to a database node.
 func (u *registrationUseCase) checkProvince(ctx context.Context, provinceCode string) error {
+	if provinceCode == "" {
+		return ErrProvinceUnavailable
+	}
 	provinces, err := u.deps.Accounts.ListActiveProvinces(ctx)
 	if err != nil {
 		return err

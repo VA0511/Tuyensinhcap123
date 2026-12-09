@@ -224,20 +224,46 @@
             </div>
           </div>
 
+          <div v-else-if="route.name === 'department-admin-exams'" class="department-table-card">
+            <div class="department-toolbar">
+              <div class="department-search">
+                <MagnifyingGlassIcon class="icon" aria-hidden="true" />
+                <input v-model="examSearch" type="search" placeholder="Tìm tên hoặc mã kỳ thi" aria-label="Tìm kỳ thi" />
+              </div>
+            </div>
+            <div class="department-stats">
+              <div><span>Kỳ thi</span><strong>{{ exams.length }}</strong></div>
+              <div><span>Chỉ tiêu của phòng</span><strong>{{ exams.reduce((sum, exam) => sum + exam.quota, 0).toLocaleString() }}</strong></div>
+              <div><span>Hồ sơ trong phạm vi</span><strong>{{ exams.reduce((sum, exam) => sum + exam.applications, 0).toLocaleString() }}</strong></div>
+            </div>
+            <div class="department-table-wrap">
+              <table class="department-table">
+                <thead><tr><th>Mã kỳ thi</th><th>Tên kỳ thi</th><th>Ngày thi</th><th>Chỉ tiêu</th><th>Đã sử dụng</th><th>Hồ sơ</th><th>Trạng thái</th></tr></thead>
+                <tbody>
+                  <tr v-for="exam in filteredExams" :key="exam.id">
+                    <td><code>{{ exam.code }}</code></td><td>{{ exam.name }}</td><td>{{ exam.date }}</td><td>{{ exam.quota }}</td><td>{{ exam.used }}</td><td>{{ exam.applications }}</td>
+                    <td><span :class="['department-badge', exam.statusClass]">{{ exam.status }}</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div v-else-if="route.name === 'department-admin-settings'" class="department-settings-card">
-            <div class="department-settings-header"><h2>Cấu hình Phòng GD&ĐT</h2><p>Thông tin và quy tắc xử lý hồ sơ của đơn vị.</p></div>
+            <div class="department-settings-header"><h2>Cấu hình Phòng GD&ĐT</h2><p>Thông tin đơn vị và quy tắc tuyển sinh do Admin Tỉnh cấu hình (chỉ xem).</p></div>
             <div class="department-settings-grid">
-              <label>Tên phòng GD&ĐT<input v-model="departmentSettings.name" type="text" /></label>
-              <label>Mã đơn vị<input v-model="departmentSettings.code" type="text" /></label>
-              <label>Email liên hệ<input v-model="departmentSettings.email" type="email" /></label>
-              <label>Thời hạn bổ sung<input v-model="departmentSettings.deadline" type="date" /></label>
+              <label>Tên phòng GD&ĐT<input :value="departmentSettings.name" type="text" readonly /></label>
+              <label>Mã đơn vị<input :value="departmentSettings.code" type="text" readonly /></label>
+              <label>Tỉnh/thành<input :value="departmentSettings.province" type="text" readonly /></label>
+              <label>Năm học<input :value="departmentSettings.schoolYear" type="text" readonly /></label>
+              <label>Email hỗ trợ tuyển sinh<input :value="departmentSettings.email || '—'" type="text" readonly /></label>
+              <label>Hotline tuyển sinh<input :value="departmentSettings.hotline || '—'" type="text" readonly /></label>
             </div>
             <fieldset class="department-options">
-              <legend>Quy tắc xử lý</legend>
-              <label><input v-model="departmentSettings.autoNotify" type="checkbox" /> Tự động gửi thông báo khi hồ sơ đổi trạng thái</label>
-              <label><input v-model="departmentSettings.requireReview" type="checkbox" /> Bắt buộc rà soát trước khi duyệt</label>
+              <legend>Quy tắc tuyển sinh của tỉnh</legend>
+              <p class="department-settings-rule">Mỗi hồ sơ được đăng ký tối đa <strong>{{ departmentSettings.maxChoices }}</strong> nguyện vọng.</p>
+              <p v-if="departmentSettings.notice" class="department-settings-rule">Thông báo cho thí sinh: {{ departmentSettings.notice }}</p>
             </fieldset>
-            <div class="department-settings-actions"><button type="button" class="department-secondary" @click="resetSettings">Khôi phục</button><button type="button" class="department-primary" @click="saveSettings">Lưu cài đặt</button></div>
           </div>
 
           <div v-else class="department-table-card">
@@ -250,11 +276,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { MagnifyingGlassIcon } from '@/components/ui/icons'
-import { departmentAdminApi, type AdminInspection, type AdminSchool, type DepartmentAdminQuota, type DepartmentAdminStats, type AdminReport } from '@/services/api'
+import { departmentAdminApi, type AdminExam, type AdminInspection, type AdminSchool, type DepartmentAdminQuota, type DepartmentAdminStats, type AdminReport } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 
 const route = useRoute()
@@ -331,13 +357,51 @@ const filteredManagedSchools = computed(() => managedSchools.value.filter(school
   !schoolSearch.value || `${school.code} ${school.name}`.toLowerCase().includes(schoolSearch.value.toLowerCase())
 ))
 
-const departmentSettings = ref({ name: '', code: '', email: '', deadline: '', autoNotify: false, requireReview: false })
-const defaultDepartmentSettings = { ...departmentSettings.value }
+const departmentSettings = ref({ name: '', code: '', province: '', schoolYear: '', email: '', hotline: '', maxChoices: 3, notice: '' })
+
+// Exam configuration, read-only for the department.
+const examLabels: Record<string, string> = {
+  draft: 'Bản nháp', published: 'Sắp mở', open: 'Đang mở', closed: 'Đã đóng', completed: 'Đã hoàn thành', cancelled: 'Đã hủy',
+}
+const exams = ref<Array<{ id: string; code: string; name: string; date: string; quota: number; used: number; applications: number; status: string; statusClass: string }>>([])
+const examSearch = ref('')
+const filteredExams = computed(() => exams.value.filter(exam =>
+  !examSearch.value || `${exam.code} ${exam.name}`.toLowerCase().includes(examSearch.value.toLowerCase())))
 
 const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'
 const statusClass = (status: string) => status === 'completed' ? 'low' : status === 'in_progress' ? 'high' : 'medium'
 const reportLabel = (status: string) => status === 'completed' ? 'Đã xuất' : status === 'failed' ? 'Thất bại' : 'Đang xử lý'
 const reportClass = (status: string) => status === 'completed' ? 'open' : status === 'failed' ? 'full' : 'submitted'
+
+// The section pages share this component, which is kept when moving between
+// them: load a section's data when the section is opened.
+const loadSection = () => {
+  if (route.name === 'department-admin-exams') {
+    departmentAdminApi.listExams()
+      .then(records => {
+        exams.value = records.map((exam: AdminExam) => ({
+          id: exam.id, code: exam.code, name: exam.name, date: formatDate(exam.exam_date),
+          quota: exam.allocated_seats, used: exam.used_seats, applications: exam.application_count,
+          status: examLabels[exam.status] ?? exam.status,
+          statusClass: exam.status === 'open' ? 'open' : ['closed', 'cancelled'].includes(exam.status) ? 'full' : 'submitted',
+        }))
+      })
+      .catch(() => toast.error('Không thể tải kỳ thi', 'Vui lòng thử lại sau.'))
+  }
+  if (route.name === 'department-admin-settings') {
+    departmentAdminApi.getSettings()
+      .then(response => {
+        departmentSettings.value = {
+          name: response.department_name || '', code: response.department_code || '',
+          province: response.province_name || response.province_code, schoolYear: response.academic_year,
+          email: response.settings.support_email, hotline: response.settings.hotline,
+          maxChoices: response.settings.max_application_choices, notice: response.settings.notice,
+        }
+      })
+      .catch(() => toast.error('Không thể tải cấu hình', 'Vui lòng thử lại sau.'))
+  }
+}
+watch(() => route.name, loadSection, { immediate: true })
 
 onMounted(async () => {
   const [dashboardResult, schoolsResult, quotasResult, inspectionsResult, reportsResult] = await Promise.allSettled([
@@ -418,8 +482,6 @@ const previewReport = (report: (typeof reports.value)[number]) => toast.info(rep
 const exportReport = (report: (typeof reports.value)[number]) => downloadCsv(`${report.id}.csv`,
   ['Mã báo cáo', 'Tên báo cáo', 'Kỳ', 'Ngày tạo', 'Trạng thái'],
   [[report.id, report.title, report.period, report.created, report.status]])
-const saveSettings = () => toast.info('Chưa hỗ trợ lưu cài đặt Phòng', 'Chưa có cấu hình đơn vị trong API hiện tại.')
-const resetSettings = () => { departmentSettings.value = { ...defaultDepartmentSettings } }
 </script>
 
 <style scoped>
@@ -641,6 +703,8 @@ const resetSettings = () => { departmentSettings.value = { ...defaultDepartmentS
   padding: 0;
 }
 .department-settings-actions { justify-content: flex-end; }
+.department-settings-grid input[readonly] { background: var(--color-bg-tertiary); color: var(--color-text-secondary); }
+.department-settings-rule { margin: 0; font-size: 14px; line-height: 20px; text-align: left; }
 @media (max-width: 768px) {
   .department-toolbar { align-items: stretch; flex-direction: column; }
   .department-search { width: 100%; }

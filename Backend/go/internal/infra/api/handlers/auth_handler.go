@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"errors"
+	"log"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/infra/api/dto"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/registration_usecase"
 )
 
 type AuthHandler struct {
@@ -59,6 +61,9 @@ func (h *AuthHandler) Login(c echo.Context) error {
 				Provinces: provinces,
 			})
 		}
+		if response, ok := studentEnrollmentError(err); ok {
+			return c.JSON(response.status, response.body)
+		}
 		switch err {
 		case auth_usecase.ErrInvalidCredentials:
 			return c.JSON(http.StatusUnauthorized, dto.ErrorResponse{
@@ -98,7 +103,74 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		}
 	}
 
-	// Convert to response DTO
+	return c.JSON(http.StatusOK, toLoginResponse(result))
+}
+
+// SelectProvince moves the session of a refresh token to another province and
+// returns new tokens. A shared student account choosing a province for the
+// first time gets its student record created in that province's node.
+func (h *AuthHandler) SelectProvince(c echo.Context) error {
+	var req dto.SelectProvinceRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, dto.ErrorResponse{Error: "invalid_request", Message: "Invalid request body"})
+	}
+	if req.RefreshToken == "" || req.ProvinceCode == "" {
+		return c.JSON(http.StatusBadRequest, dto.ErrorResponse{
+			Error: "validation_error", Message: "Refresh token and province are required",
+		})
+	}
+
+	result, err := h.authUC.SelectProvince(c.Request().Context(), req.RefreshToken, req.ProvinceCode)
+	if err != nil {
+		if response, ok := studentEnrollmentError(err); ok {
+			return c.JSON(response.status, response.body)
+		}
+		switch err {
+		case auth_usecase.ErrTokenExpired:
+			return c.JSON(http.StatusUnauthorized, dto.ErrorResponse{
+				Error: "token_expired", Message: "Refresh token has expired, please login again",
+			})
+		case auth_usecase.ErrAccountDisabled:
+			return c.JSON(http.StatusForbidden, dto.ErrorResponse{Error: "account_disabled", Message: "Account is disabled"})
+		case auth_usecase.ErrProvinceUnavailable:
+			return c.JSON(http.StatusBadRequest, dto.ErrorResponse{
+				Error: "province_unavailable", Message: "Selected province is unavailable",
+			})
+		case auth_usecase.ErrProvinceAccessDenied:
+			return c.JSON(http.StatusForbidden, dto.ErrorResponse{
+				Error: "province_access_denied", Message: "This account cannot access the selected province",
+			})
+		}
+		log.Printf("Province selection failed: %v", err)
+		return c.JSON(http.StatusInternalServerError, dto.ErrorResponse{
+			Error: "internal_error", Message: "An error occurred while changing province",
+		})
+	}
+	return c.JSON(http.StatusOK, toLoginResponse(result))
+}
+
+type errorReply struct {
+	status int
+	body   dto.ErrorResponse
+}
+
+// studentEnrollmentError maps the errors of enrolling a shared student account
+// in a province.
+func studentEnrollmentError(err error) (errorReply, bool) {
+	switch {
+	case errors.Is(err, registration_usecase.ErrProvinceUnavailable):
+		return errorReply{http.StatusBadRequest, dto.ErrorResponse{
+			Error: "province_unavailable", Message: "Selected province is unavailable",
+		}}, true
+	case errors.Is(err, registration_usecase.ErrStudentIdentityMissing):
+		return errorReply{http.StatusUnprocessableEntity, dto.ErrorResponse{
+			Error: "student_details_missing", Message: "The student's personal details are missing; please contact the admissions office",
+		}}, true
+	}
+	return errorReply{}, false
+}
+
+func toLoginResponse(result *auth_usecase.LoginResult) dto.LoginResponse {
 	response := dto.LoginResponse{
 		AccessToken:  result.AccessToken,
 		RefreshToken: result.RefreshToken,
@@ -110,8 +182,8 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	if response.Account.Permissions == nil {
 		response.Account.Permissions = []string{}
 	}
-
-	return c.JSON(http.StatusOK, response)
+	response.Account.ProvinceCode = result.ProvinceCode
+	return response
 }
 
 func (h *AuthHandler) ListProvinces(c echo.Context) error {

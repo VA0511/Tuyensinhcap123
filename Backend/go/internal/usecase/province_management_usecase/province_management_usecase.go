@@ -15,6 +15,7 @@ import (
 
 	"github.com/tuyensinhcap123/backend/internal/domain/entity"
 	"github.com/tuyensinhcap123/backend/internal/repository"
+	"github.com/tuyensinhcap123/backend/internal/usecase/actor"
 )
 
 // ErrNotProvinceAdmin means the caller has no active province assignment.
@@ -101,7 +102,12 @@ func NewProvinceManagementUseCase(province repository.StudentRepository, repo re
 	return &provinceManagementUseCase{province: province, repo: repo}
 }
 
+// authorize lets in the province administrator of the session's province, or
+// a global system administrator working in that province.
 func (u *provinceManagementUseCase) authorize(ctx context.Context, actorID uuid.UUID) error {
+	if actor.IsSystemAdmin(ctx) {
+		return nil
+	}
 	err := u.province.GetProvinceAdminAssignment(ctx, actorID)
 	if errors.Is(err, repository.ErrProvinceAdminNotFound) || errors.Is(err, repository.ErrAmbiguousProvinceAdmin) {
 		return ErrNotProvinceAdmin

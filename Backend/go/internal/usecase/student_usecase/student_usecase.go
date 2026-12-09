@@ -28,12 +28,39 @@ type StudentUseCase interface {
 	GetResult(ctx context.Context, accountID uuid.UUID, applicationNo string) (*entity.StudentAdmissionResult, error)
 }
 
-type studentUseCase struct {
-	studentRepo repository.StudentRepository
+// AdmissionSettingsReader reads the admission settings of the session's province.
+type AdmissionSettingsReader interface {
+	GetAdmissionSettings(ctx context.Context) (*entity.AdmissionSettings, error)
 }
 
-func NewStudentUseCase(studentRepo repository.StudentRepository) StudentUseCase {
-	return &studentUseCase{studentRepo: studentRepo}
+type studentUseCase struct {
+	studentRepo repository.StudentRepository
+	settings    AdmissionSettingsReader
+}
+
+// Option configures optional collaborators of the student use case.
+type Option func(*studentUseCase)
+
+// WithAdmissionSettings applies the province's admission settings (number of
+// choices, contact details). Without it the defaults apply.
+func WithAdmissionSettings(settings AdmissionSettingsReader) Option {
+	return func(u *studentUseCase) { u.settings = settings }
+}
+
+func NewStudentUseCase(studentRepo repository.StudentRepository, options ...Option) StudentUseCase {
+	u := &studentUseCase{studentRepo: studentRepo}
+	for _, option := range options {
+		option(u)
+	}
+	return u
+}
+
+// admissionSettings returns the province's settings, or the defaults.
+func (u *studentUseCase) admissionSettings(ctx context.Context) (*entity.AdmissionSettings, error) {
+	if u.settings == nil {
+		return &entity.AdmissionSettings{MaxApplicationChoices: entity.DefaultMaxApplicationChoices}, nil
+	}
+	return u.settings.GetAdmissionSettings(ctx)
 }
 
 func (u *studentUseCase) GetProfile(ctx context.Context, accountID uuid.UUID) (*entity.StudentProfile, error) {
@@ -53,7 +80,11 @@ func (u *studentUseCase) CreateApplication(
 	accountID uuid.UUID,
 	input CreateApplicationInput,
 ) (*entity.StudentApplication, error) {
-	if input.ExamID == uuid.Nil || len(input.Choices) == 0 || len(input.Choices) > 3 {
+	settings, err := u.admissionSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if input.ExamID == uuid.Nil || len(input.Choices) == 0 || len(input.Choices) > settings.MaxApplicationChoices {
 		return nil, ErrInvalidApplication
 	}
 	seen := make(map[uuid.UUID]struct{}, len(input.Choices))
@@ -78,7 +109,21 @@ func (u *studentUseCase) CreateApplication(
 }
 
 func (u *studentUseCase) GetAdmissionOptions(ctx context.Context, examID *uuid.UUID) (*entity.StudentAdmissionOptions, error) {
-	return u.studentRepo.GetAdmissionOptions(ctx, examID)
+	options, err := u.studentRepo.GetAdmissionOptions(ctx, examID)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := u.admissionSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options.MaxChoices = settings.MaxApplicationChoices
+	if settings.SupportEmail != "" || settings.Hotline != "" || settings.Notice != "" {
+		options.Contact = &entity.AdmissionContact{
+			SupportEmail: settings.SupportEmail, Hotline: settings.Hotline, Notice: settings.Notice,
+		}
+	}
+	return options, nil
 }
 
 func (u *studentUseCase) ListResults(ctx context.Context, accountID uuid.UUID) ([]entity.StudentAdmissionResult, error) {

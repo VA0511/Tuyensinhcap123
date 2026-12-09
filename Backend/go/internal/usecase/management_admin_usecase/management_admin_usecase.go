@@ -8,6 +8,7 @@ import (
 
 	"github.com/tuyensinhcap123/backend/internal/domain/entity"
 	"github.com/tuyensinhcap123/backend/internal/repository"
+	"github.com/tuyensinhcap123/backend/internal/usecase/actor"
 )
 
 type ManagementAdminUseCase interface {
@@ -28,6 +29,15 @@ type ManagementAdminUseCase interface {
 	ListDepartmentInspections(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminInspection, error)
 	ListDepartmentAccounts(ctx context.Context, departmentID uuid.UUID) ([]entity.DistrictAccount, error)
 	ListDepartmentReports(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminReport, error)
+	// GetDepartmentUnit returns the code and name of the department.
+	GetDepartmentUnit(ctx context.Context, departmentID uuid.UUID) (code, name string, err error)
+	// ListDepartmentExams lists, read-only, the exams the department has quotas in.
+	ListDepartmentExams(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminExam, error)
+	// ReviewProvinceApplications approves or rejects applications of the province.
+	ReviewProvinceApplications(ctx context.Context, accountID uuid.UUID, review entity.ApplicationReview) (int, error)
+	// ReviewDepartmentApplications approves or rejects applications for the
+	// department's programs.
+	ReviewDepartmentApplications(ctx context.Context, departmentID, accountID uuid.UUID, review entity.ApplicationReview) (int, error)
 }
 
 type managementAdminUseCase struct {
@@ -42,7 +52,12 @@ func NewManagementAdminUseCase(
 	return &managementAdminUseCase{studentRepo: studentRepo, accountRepo: accountRepo}
 }
 
+// ValidateProvinceAdmin lets in the province administrator of the session's
+// province, or a global system administrator working in that province.
 func (u *managementAdminUseCase) ValidateProvinceAdmin(ctx context.Context, accountID uuid.UUID) error {
+	if actor.IsSystemAdmin(ctx) {
+		return nil
+	}
 	return u.studentRepo.GetProvinceAdminAssignment(ctx, accountID)
 }
 
@@ -152,4 +167,28 @@ func (u *managementAdminUseCase) accountsForAssignments(
 		})
 	}
 	return result, nil
+}
+
+func (u *managementAdminUseCase) GetDepartmentUnit(ctx context.Context, departmentID uuid.UUID) (string, string, error) {
+	return u.studentRepo.GetDepartmentUnit(ctx, departmentID)
+}
+
+func (u *managementAdminUseCase) ListDepartmentExams(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminExam, error) {
+	return u.studentRepo.ListDepartmentAdminExams(ctx, departmentID)
+}
+
+func (u *managementAdminUseCase) ReviewProvinceApplications(ctx context.Context, accountID uuid.UUID, review entity.ApplicationReview) (int, error) {
+	if err := review.Validate(); err != nil {
+		return 0, err
+	}
+	return u.studentRepo.ReviewApplications(ctx, repository.ApplicationScope{Level: repository.ScopeProvince},
+		accountID, review.ApplicationIDs, review.Status, review.ReviewNote)
+}
+
+func (u *managementAdminUseCase) ReviewDepartmentApplications(ctx context.Context, departmentID, accountID uuid.UUID, review entity.ApplicationReview) (int, error) {
+	if err := review.Validate(); err != nil {
+		return 0, err
+	}
+	return u.studentRepo.ReviewApplications(ctx, repository.ApplicationScope{Level: repository.ScopeDepartment, UnitID: departmentID},
+		accountID, review.ApplicationIDs, review.Status, review.ReviewNote)
 }

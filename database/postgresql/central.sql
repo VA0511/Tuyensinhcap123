@@ -204,6 +204,59 @@ CREATE INDEX IF NOT EXISTS account_roles_province_idx
 CREATE INDEX IF NOT EXISTS account_roles_account_scope_idx
     ON core.account_roles (account_id, scope);
 
+-- Student accounts are shared by every province (global student role).
+-- Personal details entered at registration; the student record, applications
+-- and results live in the province nodes and are created from these details
+-- when the student applies in a province.
+CREATE TABLE IF NOT EXISTS core.student_identities (
+    account_id            UUID PRIMARY KEY REFERENCES core.accounts (id) ON DELETE CASCADE,
+    first_name            VARCHAR(120) NOT NULL,
+    last_name             VARCHAR(120) NOT NULL,
+    date_of_birth         DATE NOT NULL,
+    gender                VARCHAR(20),
+    guardian_full_name    VARCHAR(250),
+    guardian_relationship VARCHAR(20),
+    guardian_phone        VARCHAR(20),
+    guardian_email        VARCHAR(320),
+    guardian_occupation   VARCHAR(100),
+    guardian_address      VARCHAR(500),
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT student_identities_gender_check
+        CHECK (gender IS NULL OR gender IN ('female', 'male', 'other', 'unspecified')),
+    CONSTRAINT student_identities_relationship_check
+        CHECK (guardian_relationship IS NULL OR guardian_relationship IN ('mother', 'father', 'guardian', 'other'))
+);
+
+-- Province nodes holding a student record of the account (routing only).
+CREATE TABLE IF NOT EXISTS core.student_provinces (
+    account_id    UUID NOT NULL REFERENCES core.accounts (id) ON DELETE CASCADE,
+    province_code VARCHAR(20) NOT NULL REFERENCES core.provinces (province_code),
+    student_code  VARCHAR(50),
+    enrolled_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_used_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (account_id, province_code)
+);
+
+CREATE INDEX IF NOT EXISTS student_provinces_last_used_idx
+    ON core.student_provinces (account_id, last_used_at DESC);
+
+-- Menu of each role; the gateway returns a session's menu from its roles and
+-- permissions. The catalog is loaded by seed-central.sql.
+CREATE TABLE IF NOT EXISTS core.menu_items (
+    role_code       VARCHAR(60) NOT NULL REFERENCES core.roles (role_code) ON DELETE CASCADE,
+    item_key        VARCHAR(60) NOT NULL,
+    label           VARCHAR(150) NOT NULL,
+    path            VARCHAR(200) NOT NULL,
+    icon            VARCHAR(60),
+    -- The item is shown only when the session holds this permission.
+    permission_code VARCHAR(100) REFERENCES core.permissions (permission_code) ON DELETE CASCADE,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (role_code, item_key),
+    CONSTRAINT menu_items_path_check CHECK (path LIKE '/%')
+);
+
 CREATE TABLE IF NOT EXISTS core.sessions (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id      UUID NOT NULL REFERENCES core.accounts (id) ON DELETE CASCADE,
@@ -295,5 +348,5 @@ VALUES
     ('district_admin', 'District administrator', 'province', 'Manages a district'),
     ('school_admin', 'School administrator', 'province', 'Manages a school'),
     ('teacher', 'Teacher', 'province', 'Manages assigned class and student workflows'),
-    ('student', 'Student', 'province', 'Shared self-registered account; views and manages own admission records')
+    ('student', 'Student', 'global', 'Shared self-registered account for every province; chooses the province when applying')
 ON CONFLICT (role_code) DO NOTHING;

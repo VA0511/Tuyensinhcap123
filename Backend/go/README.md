@@ -111,7 +111,7 @@ The API will be available at `http://localhost:8080`
 | GET | `/api/v1/students/results` | List the authenticated student's published results |
 | GET | `/api/v1/students/results/:applicationNo` | Look up one of the authenticated student's published results |
 
-Student routes derive the student record from the authenticated account ID; request bodies and URL parameters cannot select another student. Provincial records are routed to the database selected at login; the signed token binds each request to that province, and province-scoped roles must match it. The student API currently does not expose application document uploads/downloads. Province and education level are not fields on student applications in the current schema; the UI instead uses persisted school, district, class, program, academic-year, exam, review, and published-result data.
+Student routes need a session bound to a province (otherwise `409 province_required`): a shared student account chooses it with `POST /api/v1/auth/select-province` (see Student Registration). Student routes derive the student record from the authenticated account ID; request bodies and URL parameters cannot select another student. Provincial records are routed to the database selected at login; the signed token binds each request to that province, and province-scoped roles must match it. The student API currently does not expose application document uploads/downloads. Province and education level are not fields on student applications in the current schema; the UI instead uses persisted school, district, class, program, academic-year, exam, review, and published-result data.
 
 ### Health Check
 
@@ -137,7 +137,7 @@ POST /api/v1/auth/login
 }
 ```
 
-`province_code` is optional. When it is omitted the backend signs the account in to the province of its province-scoped roles in `core.account_roles` (a student account uses the province chosen at registration). An account with roles in several provinces gets `409 province_selection_required` with the list of its `provinces`, and signs in again with one `province_code`. An account without any province role gets `403 province_required`. When a `province_code` is given, the account must hold a role in it unless it has the global `system_admin` role.
+`province_code` is optional. When it is omitted the backend signs the account in to the province of its province-scoped roles in `core.account_roles` (a shared student account, which holds the global `student` role, reopens the province it used last, or signs in without a province before its first application). An account with roles in several provinces gets `409 province_selection_required` with the list of its `provinces`, and signs in again with one `province_code`. An account without any province role gets `403 province_required`. When a `province_code` is given, the account must hold a role in it unless it has the global `system_admin` role.
 
 `year_code` is optional; when omitted the current academic year (`core.academic_years.is_current`) is used. The signed token and refresh session keep the province and year, so every request is routed to the same node. The response's `province_code` names the province of the session.
 
@@ -145,12 +145,11 @@ A global `system_admin` who sends no `province_code` signs in to the gateway: th
 
 ### Student Registration
 
-Student accounts are shared across the system and are not created by administrators: a student registers once and chooses the province at that moment. There is no parent role and no parent account: the parent or guardian is entered at registration (`guardian`, required) and shown on the student's profile.
+Student accounts are shared by every province and are not created by administrators: a student registers once, without choosing a province. The province is chosen when the student applies for admission. There is no parent role and no parent account: the parent or guardian is entered at registration (`guardian`, required) and shown on the student's profile.
 
 ```json
 POST /api/v1/auth/register
 {
-  "province_code": "HN",
   "username": "nguyenvanan2011",
   "password": "at-least-8-chars",
   "last_name": "Nguyễn Văn",
@@ -170,7 +169,20 @@ POST /api/v1/auth/register
 }
 ```
 
-`guardian.relationship` is `mother`, `father`, `guardian` or `other`; `full_name`, `relationship` and `phone` are required. The province must be listed by `GET /api/v1/auth/provinces` (active and routed to a node). Registration creates the central account, the province-scoped `student` role and, in one transaction in the province database of the current academic year, the student record (`admissions.students`, with a generated `student_code`) and its primary guardian (`admissions.guardians` + `admissions.student_guardians`); the account is removed again if the provincial write fails. Errors: `400 validation_error`, `400 province_unavailable`, `409 username_taken`, `409 email_taken`. After `201`, signing in without a province opens that province's data.
+`guardian.relationship` is `mother`, `father`, `guardian` or `other`; `full_name`, `relationship` and `phone` are required. Registration writes only to the gateway: the account, the global `student` role and the personal details (`core.student_identities`); the account is removed again if a step fails. Errors: `400 validation_error`, `409 username_taken`, `409 email_taken`. After `201` the student signs in without a province.
+
+#### Choosing the province
+
+```json
+POST /api/v1/auth/select-province
+{ "refresh_token": "a1b2c3d4e5f6...", "province_code": "HCM" }
+```
+
+Moves the session of the refresh token to the province (current academic year) and returns new tokens, like a login response. The first time a student chooses a province, the student record (`admissions.students`, with a generated `student_code`) and its primary guardian are created in that province's node from `core.student_identities`, and the province is recorded in `core.student_provinces`; the next sign-in reopens the province used last. Accounts registered before the gateway kept these details have them recovered from their existing provincial record. Other accounts can move only to a province where they hold a role. Errors: `400 province_unavailable`, `401 token_expired`, `403 province_access_denied`, `422 student_details_missing`.
+
+`GET /api/v1/auth/student-provinces` (student token, with or without a province) lists the provinces a student may apply in, with `enrolled` (the node holds the student's record), `student_code` and `current` (the session's province). `GET /api/v1/auth/me` returns the session's `province_code`.
+
+`GET /api/v1/auth/student-details` and `PUT /api/v1/auth/student-details` (student token, with or without a province) read and edit the personal details entered at registration: `last_name`, `first_name`, `date_of_birth`, `gender`, `email`, `phone` and `guardian`, with the registration rules. An edit updates `core.student_identities`, the account's display name, email and phone, and the student record and primary guardian in every province the student applied in (a guardian shared with another student is left to that student; the edited student gets its own). `unsynced_provinces` lists provinces whose node could not be updated; saving again retries them. `complete: false` means an older account has no stored details yet. Errors: `400 validation_error`, `409 email_taken`.
 
 ### Login Response
 
@@ -189,11 +201,12 @@ POST /api/v1/auth/register
     "roles": [
       {
         "role_code": "student",
-        "scope": "province",
-        "province_code": "HN"
+        "scope": "global"
       }
-    ]
-  }
+    ],
+    "province_code": "HN"
+  },
+  "province_code": "HN"
 }
 ```
 
@@ -322,6 +335,47 @@ the `parent` check-constraint values, `admissions.guardians.account_id`, the
 role and its permissions. Accounts that held only the parent role are set to
 `disabled`; guardian details stay with the students.
 
+`10_shared_student_accounts_central.sql` makes student accounts shared by every
+province: the `student` role becomes global, `core.student_identities` keeps the
+details entered at registration and `core.student_provinces` lists the provinces
+holding a student's record. Existing students keep the province they registered
+in (it is reopened at sign-in); their details are copied from that record the
+first time they choose another province.
+
+`11_menu_items_central.sql` adds `core.menu_items`, the menu catalog of each
+role; `GET /api/v1/auth/menu` returns the items of the session's active roles
+whose permission it holds (a system administrator working in a province also
+gets the province administrator's items). The frontend falls back to its
+built-in menu when the call fails.
+
+### Reviewing applications above the school
+
+Province, department and district administrators approve or reject
+applications in their scope with `POST /api/v1/{province,department,district}-admin/applications/bulk-status`
+(`application_ids`, `status` = `approved` or `rejected`, optional `review_note`;
+permission `application.review`). The scope is the whole province, the
+department's programs (`department_quotas`) or the district's schools; an
+application outside it returns `404 application_not_found` and nothing changes.
+Department administrators view exams with `GET /api/v1/department-admin/exams`.
+
+### Admission settings
+
+`GET/PUT /api/v1/province-admin/settings` reads and edits (permission
+`settings.manage`) the province's `support_email`, `hotline`, `notice` and
+`max_application_choices` (1–5, default 3), stored in `admissions.system_settings`.
+Students see them in `GET /api/v1/students/admission-options` (`max_choices`,
+`contact`), and an application may list at most `max_application_choices`
+choices. `GET /api/v1/department-admin/settings` shows them read-only with the
+department.
+
+### System administrators in a province
+
+A global system administrator chooses a province with
+`POST /api/v1/auth/select-province` and then uses the `/api/v1/province-admin`
+endpoints (dashboard, reviews, exam configuration, results, reports, settings)
+without a provincial assignment. Without a province those endpoints return
+`409 province_required`.
+
 ## Database Schema
 
 The database schema is managed in the `../../database/postgresql/` directory:
@@ -376,7 +430,7 @@ The system supports the following roles:
 | district_admin | province | Manages a district |
 | school_admin | province | Manages a school |
 | teacher | province | Manages assigned class and student workflows |
-| student | province | Shared self-registered account; views and manages own admission records |
+| student | global | Shared self-registered account for every province; chooses the province when applying |
 
 School admin endpoints are available under `/api/v1/school-admin`. Requests require
 the `school_admin` role and an active school assignment in the province database;

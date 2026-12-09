@@ -119,6 +119,8 @@ func migrationTargets(centralURL string, provinceURLs map[string]string) []migra
 	}
 	targets = append(targets,
 		migrationTarget{file: "09_remove_parent_role_central.sql", database: "central", url: centralURL},
+		migrationTarget{file: "10_shared_student_accounts_central.sql", database: "central", url: centralURL},
+		migrationTarget{file: "11_menu_items_central.sql", database: "central", url: centralURL},
 	)
 	return targets
 }

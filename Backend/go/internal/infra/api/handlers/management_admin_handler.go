@@ -245,6 +245,56 @@ func (h *ManagementAdminHandler) DepartmentReports(c echo.Context) error {
 	return c.JSON(http.StatusOK, data)
 }
 
+// ProvinceReviewApplications approves or rejects applications of the province.
+func (h *ManagementAdminHandler) ProvinceReviewApplications(c echo.Context) error {
+	handled, err := h.requireProvinceAdmin(c)
+	if err != nil || handled {
+		return err
+	}
+	accountID, err := reviewerID(c)
+	if err != nil {
+		return err
+	}
+	review, ok, err := bindApplicationReview(c)
+	if !ok {
+		return err
+	}
+	updated, err := h.adminUC.ReviewProvinceApplications(c.Request().Context(), accountID, review)
+	return replyApplicationReview(c, updated, err)
+}
+
+// DepartmentReviewApplications approves or rejects applications for the
+// department's programs.
+func (h *ManagementAdminHandler) DepartmentReviewApplications(c echo.Context) error {
+	departmentID, handled, err := h.departmentID(c)
+	if err != nil || handled {
+		return err
+	}
+	accountID, err := reviewerID(c)
+	if err != nil {
+		return err
+	}
+	review, ok, err := bindApplicationReview(c)
+	if !ok {
+		return err
+	}
+	updated, err := h.adminUC.ReviewDepartmentApplications(c.Request().Context(), departmentID, accountID, review)
+	return replyApplicationReview(c, updated, err)
+}
+
+// DepartmentExams lists, read-only, the exams the department has quotas in.
+func (h *ManagementAdminHandler) DepartmentExams(c echo.Context) error {
+	departmentID, handled, err := h.departmentID(c)
+	if err != nil || handled {
+		return err
+	}
+	data, err := h.adminUC.ListDepartmentExams(c.Request().Context(), departmentID)
+	if err != nil {
+		return managementAdminInternalError(c)
+	}
+	return c.JSON(http.StatusOK, data)
+}
+
 func (h *ManagementAdminHandler) requireProvinceAdmin(c echo.Context) (bool, error) {
 	accountID, ok := c.Get("account_id").(uuid.UUID)
 	if !ok || accountID == uuid.Nil {

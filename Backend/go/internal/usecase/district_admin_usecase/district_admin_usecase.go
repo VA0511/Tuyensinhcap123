@@ -18,6 +18,8 @@ type DistrictAdminUseCase interface {
 	ListApplications(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictApplication, error)
 	ListAccounts(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictAccount, error)
 	ListReports(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictReport, error)
+	// ReviewApplications approves or rejects applications to the district's schools.
+	ReviewApplications(ctx context.Context, districtID, accountID uuid.UUID, review entity.ApplicationReview) (int, error)
 }
 
 type districtAdminUseCase struct {
@@ -92,4 +94,12 @@ func (u *districtAdminUseCase) ListAccounts(ctx context.Context, districtID uuid
 
 func (u *districtAdminUseCase) ListReports(ctx context.Context, districtID uuid.UUID) ([]entity.DistrictReport, error) {
 	return u.studentRepo.ListDistrictReports(ctx, districtID)
+}
+
+func (u *districtAdminUseCase) ReviewApplications(ctx context.Context, districtID, accountID uuid.UUID, review entity.ApplicationReview) (int, error) {
+	if err := review.Validate(); err != nil {
+		return 0, err
+	}
+	return u.studentRepo.ReviewApplications(ctx, repository.ApplicationScope{Level: repository.ScopeDistrict, UnitID: districtID},
+		accountID, review.ApplicationIDs, review.Status, review.ReviewNote)
 }

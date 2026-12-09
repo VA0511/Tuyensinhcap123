@@ -11,6 +11,7 @@ import (
 
 	"github.com/tuyensinhcap123/backend/internal/infra/api/dto"
 	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
+	"github.com/tuyensinhcap123/backend/internal/usecase/actor"
 )
 
 // ErrAccountInactive is returned by an AccountGuard for an account that is
@@ -172,9 +173,10 @@ func JWTAuth(config AuthConfig) echo.MiddlewareFunc {
 				}
 			}
 
-			// Only a global system administrator may hold a token without a
-			// province; such a token never reaches a provincial node.
-			if provinceCode == "" && !hasGlobalRole(roles, "system_admin") {
+			// Only a global system administrator or a shared student account
+			// (before choosing a province) may hold a token without a province;
+			// such a token never reaches a provincial node.
+			if provinceCode == "" && !hasGlobalRole(roles, "system_admin") && !hasGlobalRole(roles, "student") {
 				return c.JSON(401, dto.ErrorResponse{
 					Error:   "invalid_token",
 					Message: "Missing province in token",
@@ -191,14 +193,18 @@ func JWTAuth(config AuthConfig) echo.MiddlewareFunc {
 			c.Set("token", tokenString)
 			requestCtx := postgresql.WithProvinceCode(c.Request().Context(), provinceCode)
 			requestCtx = postgresql.WithAcademicYear(requestCtx, yearCode)
+			if hasGlobalRole(roles, "system_admin") {
+				requestCtx = actor.WithSystemAdmin(requestCtx)
+			}
 			c.SetRequest(c.Request().WithContext(requestCtx))
 
 			// Create account response for convenience
 			account := &dto.AccountResponse{
-				ID:          accountID.String(),
-				Username:    username,
-				Roles:       roles,
-				Permissions: permissions,
+				ID:           accountID.String(),
+				Username:     username,
+				Roles:        roles,
+				Permissions:  permissions,
+				ProvinceCode: provinceCode,
 			}
 			c.Set("account", account)
 
@@ -309,6 +315,22 @@ func RequireScope(scope string) echo.MiddlewareFunc {
 				})
 			}
 
+			return next(c)
+		}
+	}
+}
+
+// RequireProvince rejects requests whose session has not chosen a province
+// yet (a shared student account), for routes that read a province node.
+func RequireProvince() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if provinceCode, _ := c.Get("province_code").(string); provinceCode == "" {
+				return c.JSON(409, dto.ErrorResponse{
+					Error:   "province_required",
+					Message: "Choose a province first",
+				})
+			}
 			return next(c)
 		}
 	}

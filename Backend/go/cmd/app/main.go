@@ -24,9 +24,11 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 	"github.com/tuyensinhcap123/backend/internal/repository"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/admission_settings_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/district_admin_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/management_admin_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/menu_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/province_management_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/registration_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/school_admin_usecase"
@@ -110,9 +112,29 @@ func main() {
 	})
 
 	// Initialize use cases
-	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry, nodeRegistry,
+	// The auth use case hashes passwords for the accounts other use cases create.
+	var authUC auth_usecase.AuthUseCase
+	hashPassword := func(password string) (string, error) { return authUC.HashPassword(password) }
+
+	// Shared student accounts: registration in the gateway, and enrollment in
+	// a province node when the student chooses the province to apply in.
+	registrationUC := registration_usecase.NewRegistrationUseCase(registration_usecase.Dependencies{
+		Accounts:        accountRepo,
+		Users:           userManagementRepo,
+		Students:        repository.NewStudentRegistrationRepository(provinceRouter),
+		StudentAccounts: repository.NewStudentAccountRepository(dbPool),
+		Profiles:        studentRepo,
+		Routes:          nodeRegistry,
+		HashPassword:    hashPassword,
+		WithProvince: func(ctx context.Context, provinceCode string) context.Context {
+			// New student records are written to the current academic year's node.
+			return postgresql.WithAcademicYear(postgresql.WithProvinceCode(ctx, provinceCode), "")
+		},
+	})
+	authUC = auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry, nodeRegistry,
 		auth_usecase.WithPermissionSource(permissionRepo),
 		auth_usecase.WithAuditLogger(userManagementRepo),
+		auth_usecase.WithStudentProvinces(registrationUC),
 	)
 	systemAdminUC := system_admin_usecase.NewSystemAdminUseCase(systemAdminRepo, nodeRegistry)
 	provinceManagementUC := province_management_usecase.NewProvinceManagementUseCase(studentRepo, provinceManagementRepo)
@@ -130,19 +152,11 @@ func main() {
 		},
 		OnStatusChanged: accountGuard.Invalidate,
 	})
-	registrationUC := registration_usecase.NewRegistrationUseCase(registration_usecase.Dependencies{
-		Accounts:     accountRepo,
-		Users:        userManagementRepo,
-		Students:     repository.NewStudentRegistrationRepository(provinceRouter),
-		Routes:       nodeRegistry,
-		HashPassword: authUC.HashPassword,
-		WithProvince: func(ctx context.Context, provinceCode string) context.Context {
-			// New student records are written to the current academic year's node.
-			return postgresql.WithAcademicYear(postgresql.WithProvinceCode(ctx, provinceCode), "")
-		},
-	})
 	accountUC := account_usecase.NewAccountUseCase(accountRepo)
-	studentUC := student_usecase.NewStudentUseCase(studentRepo)
+	// Province admission settings (choices per application, contact details).
+	admissionSettingsRepo := repository.NewAdmissionSettingsRepository(provinceRouter)
+	admissionSettingsUC := admission_settings_usecase.New(admissionSettingsRepo)
+	studentUC := student_usecase.NewStudentUseCase(studentRepo, student_usecase.WithAdmissionSettings(admissionSettingsRepo))
 	schoolAdminUC := school_admin_usecase.NewSchoolAdminUseCase(studentRepo)
 	districtAdminUC := district_admin_usecase.NewDistrictAdminUseCase(studentRepo, accountRepo)
 	managementAdminUC := management_admin_usecase.NewManagementAdminUseCase(studentRepo, accountRepo)
@@ -153,8 +167,11 @@ func main() {
 	accountHandler := handlers.NewAccountHandler(accountUC)
 	studentHandler := handlers.NewStudentHandler(studentUC)
 	schoolAdminHandler := handlers.NewSchoolAdminHandler(schoolAdminUC)
+	teacherHandler := handlers.NewTeacherHandler(schoolAdminUC)
 	districtAdminHandler := handlers.NewDistrictAdminHandler(districtAdminUC)
 	managementAdminHandler := handlers.NewManagementAdminHandler(managementAdminUC)
+	admissionSettingsHandler := handlers.NewAdmissionSettingsHandler(managementAdminHandler, admissionSettingsUC, accountRepo)
+	menuHandler := handlers.NewMenuHandler(menu_usecase.New(repository.NewMenuRepository(dbPool)))
 	systemAdminHandler := handlers.NewSystemAdminHandler(systemAdminUC)
 	userManagementHandler := handlers.NewUserManagementHandler(userManagementUC)
 	provinceManagementHandler := handlers.NewProvinceManagementHandler(provinceManagementUC)
@@ -196,12 +213,15 @@ func main() {
 	// Register routes
 	api := e.Group("/api/v1")
 	routes.RegisterAuthRoutes(api, authHandler, authUC)
+	routes.RegisterMenuRoutes(api, menuHandler)
 	routes.RegisterRegistrationRoutes(api, registrationHandler)
 	routes.RegisterAccountRoutes(api, accountHandler, authUC)
 	routes.RegisterStudentRoutes(api, studentHandler)
 	routes.RegisterSchoolAdminRoutes(api, schoolAdminHandler)
+	routes.RegisterTeacherRoutes(api, teacherHandler)
 	routes.RegisterDistrictAdminRoutes(api, districtAdminHandler)
 	routes.RegisterManagementAdminRoutes(api, managementAdminHandler)
+	routes.RegisterAdmissionSettingsRoutes(api, admissionSettingsHandler)
 	routes.RegisterSystemAdminRoutes(api, systemAdminHandler, auditSystemChanges)
 	routes.RegisterUserManagementRoutes(api, userManagementHandler)
 	routes.RegisterProvinceManagementRoutes(api, provinceManagementHandler)

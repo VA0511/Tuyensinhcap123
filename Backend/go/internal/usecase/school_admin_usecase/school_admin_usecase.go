@@ -29,6 +29,9 @@ type UpdateApplicationStatusInput struct {
 
 type SchoolAdminUseCase interface {
 	GetSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
+	// GetTeacherSchoolIDForAccount returns the school a teacher works in. Teachers
+	// use the school-scoped operations that the /teacher routes expose.
+	GetTeacherSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
 	// Dashboard & Stats
 	GetDashboardStats(ctx context.Context, schoolID uuid.UUID) (*entity.SchoolDashboardStats, error)
 
@@ -109,6 +112,10 @@ func NewSchoolAdminUseCase(studentRepo repository.StudentRepository) SchoolAdmin
 
 func (u *schoolAdminUseCase) GetSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error) {
 	return u.studentRepo.GetSchoolIDForAccount(ctx, accountID)
+}
+
+func (u *schoolAdminUseCase) GetTeacherSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error) {
+	return u.studentRepo.GetTeacherSchoolIDForAccount(ctx, accountID)
 }
 
 func (u *schoolAdminUseCase) GetDashboardStats(ctx context.Context, schoolID uuid.UUID) (*entity.SchoolDashboardStats, error) {

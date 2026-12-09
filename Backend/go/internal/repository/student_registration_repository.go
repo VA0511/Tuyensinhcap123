@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 )
@@ -45,6 +46,10 @@ type NewStudentRecord struct {
 // to the province database selected by the request context.
 type StudentRegistrationRepository interface {
 	CreateStudentRecord(ctx context.Context, record NewStudentRecord) (studentCode string, err error)
+	// UpdateStudentRecord updates the personal details of the account's student
+	// record and, when record.Guardian is set, its primary guardian. It returns
+	// ErrStudentNotFound when the province node has no record of the account.
+	UpdateStudentRecord(ctx context.Context, record NewStudentRecord) error
 }
 
 type studentRegistrationRepository struct {
@@ -97,24 +102,95 @@ func (r *studentRegistrationRepository) insertStudent(ctx context.Context, recor
 	}
 
 	if guardian := record.Guardian; guardian != nil {
-		var guardianID uuid.UUID
-		if err := tx.QueryRow(ctx, `
-			INSERT INTO admissions.guardians
-				(full_name, relationship, phone, email, occupation, address)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			RETURNING id
-		`, guardian.FullName, guardian.Relationship, guardian.Phone, guardian.Email,
-			guardian.Occupation, guardian.Address).Scan(&guardianID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO admissions.student_guardians (student_id, guardian_id, is_primary)
-			VALUES ($1, $2, TRUE)
-		`, studentID, guardianID); err != nil {
+		if err := insertPrimaryGuardian(ctx, tx, studentID, guardian); err != nil {
 			return err
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+func insertPrimaryGuardian(ctx context.Context, tx pgx.Tx, studentID uuid.UUID, guardian *NewGuardianRecord) error {
+	var guardianID uuid.UUID
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO admissions.guardians
+			(full_name, relationship, phone, email, occupation, address)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING id
+	`, guardian.FullName, guardian.Relationship, guardian.Phone, guardian.Email,
+		guardian.Occupation, guardian.Address).Scan(&guardianID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO admissions.student_guardians (student_id, guardian_id, is_primary)
+		VALUES ($1, $2, TRUE)
+	`, studentID, guardianID)
+	return err
+}
+
+func (r *studentRegistrationRepository) UpdateStudentRecord(ctx context.Context, record NewStudentRecord) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var studentID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		UPDATE admissions.students
+		SET first_name = $2, last_name = $3, date_of_birth = $4, gender = $5, updated_at = NOW()
+		WHERE account_id = $1
+		RETURNING id
+	`, record.AccountID, record.FirstName, record.LastName, record.DateOfBirth, record.Gender).Scan(&studentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrStudentNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	if guardian := record.Guardian; guardian != nil {
+		if err := updatePrimaryGuardian(ctx, tx, studentID, guardian); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// updatePrimaryGuardian writes the student's primary guardian. A guardian row
+// shared with other students is left to them: this student gets its own row.
+func updatePrimaryGuardian(ctx context.Context, tx pgx.Tx, studentID uuid.UUID, guardian *NewGuardianRecord) error {
+	var guardianID uuid.UUID
+	var sharedWith int
+	err := tx.QueryRow(ctx, `
+		SELECT link.guardian_id,
+		       (SELECT COUNT(*) FROM admissions.student_guardians other
+		        WHERE other.guardian_id = link.guardian_id AND other.student_id <> link.student_id)
+		FROM admissions.student_guardians link
+		WHERE link.student_id = $1 AND link.is_primary = TRUE
+		FOR UPDATE OF link
+	`, studentID).Scan(&guardianID, &sharedWith)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return insertPrimaryGuardian(ctx, tx, studentID, guardian)
+	}
+	if err != nil {
+		return err
+	}
+	if sharedWith > 0 {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM admissions.student_guardians WHERE student_id = $1 AND guardian_id = $2
+		`, studentID, guardianID); err != nil {
+			return err
+		}
+		return insertPrimaryGuardian(ctx, tx, studentID, guardian)
+	}
+	_, err = tx.Exec(ctx, `
+		UPDATE admissions.guardians
+		SET full_name = $2, relationship = $3, phone = $4, email = $5,
+		    occupation = $6, address = $7, updated_at = NOW()
+		WHERE id = $1
+	`, guardianID, guardian.FullName, guardian.Relationship, guardian.Phone,
+		guardian.Email, guardian.Occupation, guardian.Address)
+	return err
 }
 
 // newStudentCode returns a code such as HS2026-3F9A1C7B.

@@ -91,6 +91,9 @@
   --color-brand-800: #92400e;
   --color-brand-900: #78350f;
   --color-brand-950: #451a03;
+  /* Filled brand surfaces with --color-text-inverse on top (active sidebar
+     tab, brand badges): the same colors as the primary button. */
+  --color-brand-gradient: linear-gradient(135deg, var(--color-brand-600) 0%, var(--color-brand-700) 100%);
 
   /* ========================================
      SEMANTIC COLORS

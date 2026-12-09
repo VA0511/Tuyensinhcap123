@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -14,12 +15,23 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/usecase/school_admin_usecase"
 )
 
+// SchoolAdminHandler serves school-scoped endpoints. The school comes from the
+// signed-in account's assignment: its school_admin assignment for
+// /school-admin, its teacher assignment for /teacher (see NewTeacherHandler).
 type SchoolAdminHandler struct {
 	schoolAdminUC school_admin_usecase.SchoolAdminUseCase
+	schoolOf      func(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
 }
 
 func NewSchoolAdminHandler(schoolAdminUC school_admin_usecase.SchoolAdminUseCase) *SchoolAdminHandler {
-	return &SchoolAdminHandler{schoolAdminUC: schoolAdminUC}
+	return &SchoolAdminHandler{schoolAdminUC: schoolAdminUC, schoolOf: schoolAdminUC.GetSchoolIDForAccount}
+}
+
+// NewTeacherHandler serves the teacher's endpoints: the same school-scoped
+// operations, for the school of the teacher's assignment. RegisterTeacherRoutes
+// exposes only the operations a teacher may use.
+func NewTeacherHandler(schoolAdminUC school_admin_usecase.SchoolAdminUseCase) *SchoolAdminHandler {
+	return &SchoolAdminHandler{schoolAdminUC: schoolAdminUC, schoolOf: schoolAdminUC.GetTeacherSchoolIDForAccount}
 }
 
 func (h *SchoolAdminHandler) Dashboard(c echo.Context) error {
@@ -113,36 +125,17 @@ func (h *SchoolAdminHandler) UpdateApplicationStatus(c echo.Context) error {
 	}
 }
 
-type bulkUpdateSchoolApplicationsRequest struct {
-	ApplicationIDs []string `json:"application_ids"`
-	Status         string   `json:"status"`
-	ReviewNote     *string  `json:"review_note"`
-}
-
 func (h *SchoolAdminHandler) BulkUpdateApplicationStatus(c echo.Context) error {
 	schoolID, accountID, err := h.schoolContext(c)
 	if err != nil {
 		return err
 	}
-	var request bulkUpdateSchoolApplicationsRequest
-	if err := c.Bind(&request); err != nil || len(request.ApplicationIDs) == 0 {
-		return invalidSchoolRequest(c, "At least one application ID is required")
-	}
-	applicationIDs := make([]uuid.UUID, 0, len(request.ApplicationIDs))
-	seen := make(map[uuid.UUID]struct{}, len(request.ApplicationIDs))
-	for _, value := range request.ApplicationIDs {
-		id, err := uuid.Parse(value)
-		if err != nil {
-			return invalidSchoolRequest(c, "Invalid application ID")
-		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		applicationIDs = append(applicationIDs, id)
+	review, ok, err := bindApplicationReview(c)
+	if !ok {
+		return err
 	}
 	updated, err := h.schoolAdminUC.BulkUpdateApplicationStatus(
-		c.Request().Context(), schoolID, accountID, applicationIDs, request.Status, request.ReviewNote,
+		c.Request().Context(), schoolID, accountID, review.ApplicationIDs, review.Status, review.ReviewNote,
 	)
 	if errors.Is(err, school_admin_usecase.ErrInvalidStatus) {
 		return invalidSchoolRequest(c, "Invalid application status")
@@ -400,7 +393,7 @@ func (h *SchoolAdminHandler) schoolContext(c echo.Context) (uuid.UUID, uuid.UUID
 	if !ok || accountID == uuid.Nil {
 		return uuid.Nil, uuid.Nil, c.JSON(http.StatusUnauthorized, dto.ErrorResponse{Error: "unauthorized", Message: "Invalid token"})
 	}
-	schoolID, err := h.schoolAdminUC.GetSchoolIDForAccount(c.Request().Context(), accountID)
+	schoolID, err := h.schoolOf(c.Request().Context(), accountID)
 	if errors.Is(err, repository.ErrSchoolAdminNotFound) {
 		return uuid.Nil, uuid.Nil, c.JSON(http.StatusForbidden, dto.ErrorResponse{Error: "school_assignment_missing", Message: "No active school is assigned to this account"})
 	}

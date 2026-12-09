@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -7,18 +7,17 @@ import Select from '@/components/ui/Select.vue'
 import Card from '@/components/ui/Card.vue'
 import { useAuthStore } from '@/composables/useAuth'
 import { useToast } from '@/composables/useToast'
-import { authApi, type GuardianRelationship, type ProvinceResponse, type StudentGender } from '@/services/api'
+import { authApi, type GuardianRelationship, type StudentGender } from '@/services/api'
 
-// A student account is shared by the whole system: the province is chosen
-// once, here. Every later sign-in opens the data of that province. Parents
-// have no account: their details are entered here and shown on the student
-// profile.
+// A student account is shared by every province: no province is chosen here.
+// The student chooses it when applying for admission, and the student record
+// of that province is created from the details entered here. Parents have no
+// account: their details are entered here and shown on the student profile.
 const router = useRouter()
 const authStore = useAuthStore()
 const { success: showSuccess, error: showError } = useToast()
 
 const form = reactive({
-  provinceCode: '',
   lastName: '',
   firstName: '',
   dateOfBirth: '',
@@ -36,17 +35,10 @@ const form = reactive({
   confirmPassword: '',
 })
 
-const provinces = ref<ProvinceResponse[]>([])
-const provincesLoading = ref(true)
-const provincesError = ref('')
 const submitting = ref(false)
 const submitted = ref(false)
 const error = ref('')
 
-const provinceOptions = computed(() => provinces.value.map(province => ({
-  value: province.code,
-  label: province.name,
-})))
 const genderOptions = [
   { value: 'male', label: 'Nam' },
   { value: 'female', label: 'Nữ' },
@@ -58,24 +50,6 @@ const relationshipOptions = [
   { value: 'guardian', label: 'Người giám hộ' },
   { value: 'other', label: 'Khác' },
 ]
-const selectedProvinceName = computed(
-  () => provinces.value.find(province => province.code === form.provinceCode)?.name || '',
-)
-
-onMounted(async () => {
-  try {
-    provinces.value = await authApi.listProvinces()
-    const onlyProvince = provinces.value[0]
-    if (provinces.value.length === 1 && onlyProvince) {
-      form.provinceCode = onlyProvince.code
-    }
-  } catch {
-    provincesError.value = 'Không thể tải danh sách tỉnh/thành phố. Vui lòng tải lại trang.'
-  } finally {
-    provincesLoading.value = false
-  }
-})
-
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,60}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^[0-9+ .-]{8,20}$/
@@ -84,7 +58,6 @@ const today = new Date().toISOString().slice(0, 10)
 // Field errors are shown once the student has tried to submit.
 const fieldErrors = computed(() => {
   const errors: Partial<Record<keyof typeof form, string>> = {}
-  if (!form.provinceCode) errors.provinceCode = 'Vui lòng chọn tỉnh/thành phố'
   if (!form.lastName.trim()) errors.lastName = 'Vui lòng nhập họ và tên đệm'
   if (!form.firstName.trim()) errors.firstName = 'Vui lòng nhập tên'
   if (!form.dateOfBirth) errors.dateOfBirth = 'Vui lòng nhập ngày sinh'
@@ -109,7 +82,6 @@ const shownError = (field: keyof typeof form) => (submitted.value ? fieldErrors.
 const REGISTER_ERRORS: Record<string, string> = {
   username_taken: 'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.',
   email_taken: 'Email đã được sử dụng cho tài khoản khác.',
-  province_unavailable: 'Tỉnh/thành phố đã chọn hiện chưa nhận đăng ký. Vui lòng thử lại sau.',
   validation_error: 'Thông tin đăng ký chưa hợp lệ. Vui lòng kiểm tra lại.',
 }
 
@@ -125,7 +97,6 @@ const handleRegister = async () => {
   try {
     const username = form.username.trim()
     await authApi.registerStudent({
-      province_code: form.provinceCode,
       username,
       password: form.password,
       last_name: form.lastName.trim(),
@@ -143,9 +114,9 @@ const handleRegister = async () => {
         address: form.guardianAddress.trim() || undefined,
       },
     })
-    showSuccess('Đăng ký thành công', `Tài khoản học sinh thuộc ${selectedProvinceName.value} đã được tạo.`)
+    showSuccess('Đăng ký thành công', 'Tài khoản học sinh đã được tạo. Chọn tỉnh/thành phố khi đăng ký tuyển sinh.')
 
-    // Sign straight in: the account opens the province chosen above.
+    // Sign straight in; the province is chosen on the admission page.
     const signedIn = await authStore.login(username, form.password)
     if (!signedIn) {
       await router.push({ path: '/', query: { username } })
@@ -176,30 +147,16 @@ const handleRegister = async () => {
         <p class="register-card__eyebrow">Tài khoản học sinh</p>
         <h1>Đăng ký tài khoản</h1>
         <p>
-          Chọn tỉnh/thành phố nơi bạn tham gia tuyển sinh. Sau khi đăng ký, mỗi lần đăng nhập
-          hệ thống sẽ tự mở dữ liệu của tỉnh/thành phố này.
+          Một tài khoản dùng cho mọi tỉnh/thành phố. Bạn chọn tỉnh/thành phố khi đăng ký
+          tuyển sinh, và có thể đổi sang tỉnh/thành phố khác bất cứ lúc nào.
         </p>
       </header>
 
-      <div v-if="error || provincesError" class="register-error" role="alert">
-        {{ error || provincesError }}
+      <div v-if="error" class="register-error" role="alert">
+        {{ error }}
       </div>
 
       <form class="register-form" novalidate @submit.prevent="handleRegister">
-        <fieldset class="register-form__section">
-          <legend>Nơi tham gia tuyển sinh</legend>
-          <Select
-            v-model="form.provinceCode"
-            label="Tỉnh/Thành phố"
-            placeholder="Chọn tỉnh/thành phố"
-            :options="provinceOptions"
-            :error="shownError('provinceCode')"
-            hint="Không thể thay đổi sau khi đăng ký."
-            :disabled="submitting || provincesLoading || !!provincesError"
-            :required="true"
-          />
-        </fieldset>
-
         <fieldset class="register-form__section">
           <legend>Thông tin học sinh</legend>
           <div class="register-form__row">
@@ -379,7 +336,6 @@ const handleRegister = async () => {
           size="lg"
           full-width
           :loading="submitting"
-          :disabled="provincesLoading || !!provincesError"
         >
           Đăng ký và đăng nhập
         </Button>

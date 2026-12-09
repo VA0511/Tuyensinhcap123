@@ -26,6 +26,9 @@ const roleContext = computed(() => {
   if (route.path.startsWith('/school-admin')) {
     return { name: 'Ban tuyển sinh trường', email: 'school@example.com', role: 'Admin trường', home: '/school-admin/dashboard', profile: '/school-admin/settings' }
   }
+  if (route.path.startsWith('/teacher')) {
+    return { name: 'Giáo viên', email: 'teacher@example.com', role: 'Giáo viên', home: '/teacher/dashboard', profile: '/teacher/dashboard' }
+  }
   if (route.path.startsWith('/department-admin')) {
     return { name: 'Ban tuyển sinh phòng', email: 'department@example.com', role: 'Admin phòng', home: '/department-admin/dashboard', profile: '/department-admin/settings' }
   }

@@ -224,6 +224,57 @@ func (r *studentRepository) ListProvinceAdminExams(ctx context.Context) ([]entit
 	return exams, rows.Err()
 }
 
+// GetDepartmentUnit returns the code and name of a department.
+func (r *studentRepository) GetDepartmentUnit(ctx context.Context, departmentID uuid.UUID) (code, name string, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT department_code, department_name FROM admissions.departments WHERE id = $1
+	`, departmentID).Scan(&code, &name)
+	return code, name, err
+}
+
+// ListDepartmentAdminExams lists, read-only, the exams in which the department
+// has quotas, with the department's applications and seats.
+func (r *studentRepository) ListDepartmentAdminExams(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminExam, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT e.id, e.exam_code, e.exam_name, e.exam_date, e.status,
+		       COALESCE(apps.application_count, 0), COALESCE(quotas.allocated_seats, 0),
+		       COALESCE(quotas.used_seats, 0)
+		FROM admissions.entrance_exams e
+		JOIN LATERAL (
+			SELECT SUM(dq.allocated_seats)::int AS allocated_seats,
+			       SUM(dq.used_seats)::int AS used_seats
+			FROM admissions.department_quotas dq
+			WHERE dq.exam_id = e.id AND dq.department_id = $1
+			HAVING COUNT(*) > 0
+		) quotas ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT COUNT(DISTINCT a.id)::int AS application_count
+			FROM admissions.applications a
+			JOIN admissions.application_choices c ON c.application_id = a.id
+			JOIN admissions.department_quotas dq
+			  ON dq.exam_id = a.exam_id AND dq.department_id = $1 AND dq.program_code = c.program_code
+			WHERE a.exam_id = e.id AND a.status NOT IN ('draft', 'withdrawn')
+		) apps ON TRUE
+		ORDER BY e.exam_date DESC NULLS LAST, e.created_at DESC
+	`, departmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	exams := make([]entity.AdminExam, 0)
+	for rows.Next() {
+		var exam entity.AdminExam
+		if err := rows.Scan(
+			&exam.ID, &exam.Code, &exam.Name, &exam.ExamDate, &exam.Status,
+			&exam.ApplicationCount, &exam.AllocatedSeats, &exam.UsedSeats,
+		); err != nil {
+			return nil, err
+		}
+		exams = append(exams, exam)
+	}
+	return exams, rows.Err()
+}
+
 func (r *studentRepository) ListProvinceAdminApplications(ctx context.Context) ([]entity.AdminApplication, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT a.id, a.application_no, CONCAT_WS(' ', st.last_name, st.first_name),

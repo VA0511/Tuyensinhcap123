@@ -7,8 +7,10 @@ import Button from '@/components/ui/Button.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Table from '@/components/ui/Table.vue'
 import Alert from '@/components/ui/Alert.vue'
+import StudentProvinceSelect from '@/components/student/StudentProvinceSelect.vue'
 import { DocumentPlusIcon, MagnifyingGlassIcon, AwardIcon, ClockIcon, ShieldCheckIcon, GraduationCapIcon, XIcon, UserIcon } from '@/components/ui/icons'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 import { studentApi, type StudentApplication, type StudentAdmissionResult } from '@/services/api'
 
 interface Application {
@@ -28,6 +30,9 @@ interface Application {
 
 const router = useRouter()
 const { error } = useToast()
+const authStore = useAuthStore()
+// Applications and results are those of the province the session uses.
+const hasProvince = computed(() => !!authStore.provinceCode)
 
 const studentProfile = ref({
   name: '',
@@ -81,7 +86,17 @@ const loading = ref(true)
 const searchQuery = ref('')
 const selectedApplication = ref<Application | null>(null)
 
-onMounted(async () => {
+const loadDashboard = async () => {
+  loading.value = true
+  loadError.value = ''
+  studentProfile.value = { name: '', code: '', avatar: undefined, class: '', classYear: '', school: '' }
+  applications.value = []
+  results.value = []
+  importantDates.value = []
+  if (!hasProvince.value) {
+    loading.value = false
+    return
+  }
   const [profileResult, applicationResult, resultsResult, optionsResult] = await Promise.allSettled([
     studentApi.getProfile(),
     studentApi.listApplications(),
@@ -116,7 +131,9 @@ onMounted(async () => {
     error('Không tải được dữ liệu', loadError.value)
   }
   loading.value = false
-})
+}
+
+onMounted(loadDashboard)
 
 const statusConfig: Record<string, { variant: 'default' | 'success' | 'warning' | 'error' | 'info' | 'brand'; label: string }> = {
   approved: { variant: 'success', label: 'Đã duyệt' },
@@ -162,6 +179,18 @@ const quickActions = [
 <template>
   <PageLayout title="Tổng quan" subtitle="Theo dõi tình hình hồ sơ tuyển sinh của bạn">
     <template #default>
+      <section class="dashboard__province" aria-label="Tỉnh/thành phố tuyển sinh">
+        <StudentProvinceSelect @changed="loadDashboard" />
+      </section>
+      <Alert
+        v-if="!hasProvince"
+        type="info"
+        title="Chưa chọn tỉnh/thành phố"
+        :action="{ label: 'Đăng ký tuyển sinh', variant: 'primary' }"
+        @action="navigateToAdmission"
+      >
+        Tài khoản dùng được cho mọi tỉnh/thành phố. Chọn tỉnh/thành phố ở trên hoặc khi đăng ký tuyển sinh để xem hồ sơ và kết quả.
+      </Alert>
       <Alert v-if="loadError" type="warning" title="Dữ liệu chưa đầy đủ">{{ loadError }}</Alert>
       <!-- Welcome Hero Card -->
       <section class="dashboard__hero" aria-labelledby="hero-title">
@@ -357,6 +386,7 @@ const quickActions = [
    STUDENT DASHBOARD
    ======================================== */
 
+.dashboard__province { max-width: 420px; margin-bottom: var(--space-5); }
 .dashboard__hero { margin-bottom: var(--space-6); }
 
 .dashboard__welcome-card { position: relative; overflow: hidden; }

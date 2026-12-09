@@ -6,12 +6,18 @@ import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
 import Alert from '@/components/ui/Alert.vue'
+import StudentProvinceSelect from '@/components/student/StudentProvinceSelect.vue'
 import { studentApi, type StudentApplication, type StudentAdmissionOptions } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 import { BuildingOfficeIcon, CalendarIcon, CheckCircleIcon, DocumentPlusIcon, GraduationCapIcon, UserCircleIcon } from '@/components/ui/icons'
 
 const router = useRouter()
 const { success, error } = useToast()
+const authStore = useAuthStore()
+// The student account is shared by every province: the admission rounds and
+// schools are those of the province chosen here.
+const hasProvince = computed(() => !!authStore.provinceCode)
 const options = ref<StudentAdmissionOptions>({ exams: [], schools: [] })
 const examId = ref<string | null>(null)
 const schoolChoices = ref<Array<string | null>>([null])
@@ -31,7 +37,10 @@ const schoolOptions = computed(() => options.value.schools.map((school, index) =
   value: String(index),
   label: `${school.school_name} · ${school.program_name} · ${school.district_name || school.school_type}`,
 })))
-const canAddChoice = computed(() => schoolChoices.value.length < 3 &&
+// The province sets how many school choices an application may list.
+const maxChoices = computed(() => options.value.max_choices || 3)
+const contact = computed(() => options.value.contact)
+const canAddChoice = computed(() => schoolChoices.value.length < maxChoices.value &&
   new Set(options.value.schools.map(school => school.id)).size > schoolChoices.value.length)
 const schoolOptionsFor = (choiceIndex: number) => options.value.schools
   .map((school, index) => ({ school, index }))
@@ -46,7 +55,14 @@ const formatDate = (value?: string | null) => value
   ? new Date(value).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
   : '—'
 
-onMounted(async () => {
+const loadOptions = async () => {
+  loadError.value = ''
+  if (!hasProvince.value) {
+    options.value = { exams: [], schools: [] }
+    loadingOptions.value = false
+    return
+  }
+  loadingOptions.value = true
   try {
     options.value = await studentApi.getAdmissionOptions()
   } catch {
@@ -54,7 +70,18 @@ onMounted(async () => {
   } finally {
     loadingOptions.value = false
   }
-})
+}
+
+onMounted(loadOptions)
+
+// Another province has other admission rounds and schools: start over.
+const onProvinceChanged = async () => {
+  examId.value = null
+  schoolChoices.value = [null]
+  submittedApplication.value = null
+  submitError.value = ''
+  await loadOptions()
+}
 
 watch(examId, async (selectedExamId) => {
   schoolChoices.value = [null]
@@ -85,6 +112,7 @@ const SUBMIT_ERRORS: Record<string, string> = {
   exam_unavailable: 'Đợt tuyển sinh này đã đóng hoặc chưa mở.',
   validation_error: 'Thông tin nguyện vọng chưa hợp lệ. Vui lòng kiểm tra lại.',
   student_not_found: 'Không tìm thấy hồ sơ học sinh của tài khoản này.',
+  province_required: 'Vui lòng chọn tỉnh/thành phố đăng ký tuyển sinh.',
 }
 
 const handleSubmit = async () => {
@@ -157,18 +185,26 @@ const removeChoice = (choiceIndex: number) => {
             <div class="admission__step-icon-wrapper"><DocumentPlusIcon class="icon" aria-hidden="true" /></div>
             <div>
               <h2 class="admission__step-title">Thông tin đăng ký</h2>
-              <p class="admission__step-desc">Hồ sơ được tạo từ thông tin học sinh đã xác thực trong tài khoản.</p>
+              <p class="admission__step-desc">Chọn tỉnh/thành phố, đợt tuyển sinh và trường nguyện vọng.</p>
             </div>
           </header>
 
-          <Alert v-if="loadError" type="error" title="Không tải được dữ liệu">{{ loadError }}</Alert>
+          <div class="admission__province">
+            <StudentProvinceSelect @changed="onProvinceChanged" />
+          </div>
+
+          <Alert v-if="!hasProvince" type="info" title="Chọn tỉnh/thành phố">
+            Tài khoản dùng được cho mọi tỉnh/thành phố. Chọn nơi bạn muốn đăng ký tuyển sinh để xem các đợt tuyển sinh đang mở.
+          </Alert>
+          <Alert v-else-if="loadError" type="error" title="Không tải được dữ liệu">{{ loadError }}</Alert>
           <Alert v-else-if="!loadingOptions && !options.exams.length" type="info" title="Chưa có đợt tuyển sinh">
-            Hiện chưa có đợt tuyển sinh nào đang mở trên cơ sở dữ liệu được kết nối.
+            Tỉnh/thành phố đã chọn hiện chưa có đợt tuyển sinh nào đang mở.
           </Alert>
           <Alert v-if="examId && !loadingSchools && !schoolOptions.length" type="info" title="Chưa có chỉ tiêu trường">
             Đợt tuyển sinh này chưa có trường và chương trình được phân bổ chỉ tiêu.
           </Alert>
           <Alert v-if="submitError" type="error" title="Không thể nộp hồ sơ">{{ submitError }}</Alert>
+          <Alert v-if="hasProvince && contact?.notice" type="info" title="Thông báo tuyển sinh">{{ contact.notice }}</Alert>
 
           <form class="admission__form" @submit.prevent="handleSubmit">
             <Select
@@ -238,9 +274,14 @@ const removeChoice = (choiceIndex: number) => {
       <aside class="admission__sidebar" aria-label="Hướng dẫn đăng ký">
         <Card variant="outlined" padding="lg" class="admission__guide-card">
           <h3 class="admission__guide-title">Lưu ý</h3>
-          <p>Chỉ các đợt đang mở và trường đang hoạt động trong cơ sở dữ liệu hiện tại mới xuất hiện ở đây.</p>
-          <p>Hồ sơ được tạo từ tài khoản học sinh đang đăng nhập.</p>
-          <p>Nếu chưa có hồ sơ học sinh liên kết, vui lòng liên hệ đơn vị tuyển sinh.</p>
+          <p>Một tài khoản dùng cho mọi tỉnh/thành phố. Chỉ các đợt đang mở và trường đang hoạt động của tỉnh/thành phố đã chọn mới xuất hiện ở đây.</p>
+          <p>Lần đầu chọn một tỉnh/thành phố, hệ thống tạo hồ sơ học sinh tại đó từ thông tin bạn đã nhập khi đăng ký tài khoản.</p>
+          <p>Hồ sơ và kết quả của mỗi tỉnh/thành phố được xem khi đang chọn tỉnh/thành phố đó.</p>
+          <p v-if="hasProvince">Mỗi hồ sơ được đăng ký tối đa {{ maxChoices }} nguyện vọng.</p>
+          <div v-if="hasProvince && (contact?.hotline || contact?.support_email)" class="admission__guide-contact">
+            <p v-if="contact?.hotline">Hotline: <strong>{{ contact.hotline }}</strong></p>
+            <p v-if="contact?.support_email">Email: <strong>{{ contact.support_email }}</strong></p>
+          </div>
         </Card>
       </aside>
     </div>
@@ -312,6 +353,7 @@ const removeChoice = (choiceIndex: number) => {
   color: var(--color-text-secondary);
 }
 
+.admission__province { margin-bottom: var(--space-5); }
 .admission__form { display: flex; flex-direction: column; gap: var(--space-5); }
 .admission__choice { display: flex; flex-direction: column; gap: var(--space-2); }
 .admission__choice-header { display: flex; align-items: center; justify-content: space-between; color: var(--color-text-secondary); font-size: var(--text-sm); }

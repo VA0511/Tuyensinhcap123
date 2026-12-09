@@ -52,11 +52,15 @@ type StudentRepository interface {
 
 	// School Admin methods
 	GetSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
+	GetTeacherSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error)
 	GetSchoolDashboardStats(ctx context.Context, schoolID uuid.UUID) (*entity.SchoolDashboardStats, error)
 	ListSchoolApplications(ctx context.Context, schoolID uuid.UUID, filters ApplicationFilters) ([]entity.SchoolApplication, error)
 	GetSchoolApplication(ctx context.Context, schoolID, applicationID uuid.UUID) (*entity.SchoolApplication, error)
 	UpdateApplicationStatus(ctx context.Context, schoolID, applicationID, accountID uuid.UUID, status string, reviewNote *string) (*entity.SchoolApplication, error)
 	BulkUpdateApplicationStatus(ctx context.Context, schoolID, accountID uuid.UUID, applicationIDs []uuid.UUID, status string, reviewNote *string) (int, error)
+	// ReviewApplications sets the status of applications within the scope of a
+	// province, department or district administrator.
+	ReviewApplications(ctx context.Context, scope ApplicationScope, accountID uuid.UUID, applicationIDs []uuid.UUID, status string, reviewNote *string) (int, error)
 	ListSchoolQuotas(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolQuota, error)
 	UpdateSchoolQuota(ctx context.Context, schoolID, examID uuid.UUID, programCode string, allocatedSeats int) error
 	ListSchoolClasses(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolClass, error)
@@ -94,6 +98,8 @@ type StudentRepository interface {
 	GetDepartmentAdminStats(ctx context.Context, departmentID uuid.UUID) (*entity.DepartmentAdminStats, error)
 	ListDepartmentAdminSchools(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminSchool, error)
 	ListDepartmentAdminApplications(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminApplication, error)
+	ListDepartmentAdminExams(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminExam, error)
+	GetDepartmentUnit(ctx context.Context, departmentID uuid.UUID) (code, name string, err error)
 	ListDepartmentAdminQuotas(ctx context.Context, departmentID uuid.UUID) ([]entity.DepartmentAdminQuota, error)
 	ListDepartmentAdminInspections(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminInspection, error)
 	ListDepartmentAdminReports(ctx context.Context, departmentID uuid.UUID) ([]entity.AdminReport, error)

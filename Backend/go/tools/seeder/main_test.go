@@ -7,8 +7,8 @@ func TestMigrationTargetsUseConfiguredProvinceDatabases(t *testing.T) {
 		"HN":  "hanoi-config",
 		"HCM": "hcm-config",
 	})
-	if len(targets) != 13 {
-		t.Fatalf("got %d migration targets, want 13", len(targets))
+	if len(targets) != 15 {
+		t.Fatalf("got %d migration targets, want 15", len(targets))
 	}
 
 	if targets[0].file != "01_create_core_schema.sql" ||
@@ -46,6 +46,12 @@ func TestMigrationTargetsUseConfiguredProvinceDatabases(t *testing.T) {
 	}
 	if targets[12].file != "09_remove_parent_role_central.sql" || targets[12].database != "central" {
 		t.Fatal("central parent removal migration is not routed to the central database")
+	}
+	if targets[13].file != "10_shared_student_accounts_central.sql" || targets[13].database != "central" {
+		t.Fatal("shared student account migration is not routed to the central database")
+	}
+	if targets[14].file != "11_menu_items_central.sql" || targets[14].database != "central" {
+		t.Fatal("menu migration is not routed to the central database")
 	}
 }
 

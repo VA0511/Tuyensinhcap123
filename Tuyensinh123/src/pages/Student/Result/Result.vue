@@ -8,8 +8,14 @@ import Input from '@/components/ui/Input.vue'
 import Table from '@/components/ui/Table.vue'
 import Alert from '@/components/ui/Alert.vue'
 import { SearchIcon, AwardIcon, BuildingOfficeIcon, MapPinIcon, CalendarIcon, BadgeCheckIcon, ShieldCheckIcon, EyeIcon, HistoryIcon, XIcon, MagnifyingGlassIcon, ClockIcon, AlertCircleIcon, InfoIcon, GraduationCapIcon } from '@/components/ui/icons'
+import { useRouter } from 'vue-router'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 import { studentApi, type StudentAdmissionResult, type StudentApplication } from '@/services/api'
+
+const router = useRouter()
+// Student records live in the node of the province the session uses.
+const authStore = useAuthStore()
 
 interface ResultView {
   id: string
@@ -150,6 +156,8 @@ const loadHistory = () => {
 }
 
 onMounted(async () => {
+  // Nothing to load before the shared student account chooses a province.
+  if (!authStore.provinceCode) return
   const [profileResult, applicationResult, resultsResult] = await Promise.allSettled([
     studentApi.getProfile(), studentApi.listApplications(), studentApi.listResults()
   ])
@@ -251,6 +259,15 @@ const formatHistoryDate = (date: Date) => date.toLocaleString('vi-VN', {
   <PageLayout title="Tra cứu kết quả" subtitle="Nhập mã hồ sơ để xem kết quả tuyển sinh của bạn">
     <template #default>
       <div class="result__container">
+        <Alert
+          v-if="!authStore.provinceCode"
+          type="info"
+          title="Chưa chọn tỉnh/thành phố"
+          :action="{ label: 'Chọn tỉnh/thành phố', variant: 'primary' }"
+          @action="router.push('/student/admission')"
+        >
+          Hồ sơ học sinh và kết quả được lưu theo từng tỉnh/thành phố. Chọn tỉnh/thành phố khi đăng ký tuyển sinh để xem.
+        </Alert>
         <Alert v-if="loadError" type="warning" title="Dữ liệu chưa đầy đủ">{{ loadError }}</Alert>
         <!-- Search Hero Section -->
         <section class="result__search-section" aria-labelledby="search-title">

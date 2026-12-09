@@ -72,6 +72,24 @@
       <p>Tất cả tỉnh đang hoạt động đều đã được định tuyến tới node cho năm học hiện tại.</p>
     </section>
 
+    <section class="panel-card">
+      <h3>Làm việc tại tỉnh/thành</h3>
+      <p>
+        Xử lý và duyệt hồ sơ, cấu hình kỳ thi, tra cứu kết quả và xem báo cáo của một tỉnh/thành
+        bằng giao diện quản trị tỉnh.
+        <template v-if="currentProvince"> Đang làm việc tại <strong>{{ currentProvinceName }}</strong>.</template>
+      </p>
+      <div class="province-work">
+        <select v-model="workProvince" class="filter-select" aria-label="Chọn tỉnh/thành làm việc" :disabled="enteringProvince">
+          <option value="" disabled>Chọn tỉnh/thành</option>
+          <option v-for="province in provinces" :key="province.code" :value="province.code">{{ province.name }}</option>
+        </select>
+        <button type="button" class="btn-primary" :disabled="!workProvince || enteringProvince" @click="enterProvince">
+          Vào quản trị tỉnh
+        </button>
+      </div>
+    </section>
+
     <section class="quick-actions">
       <h3>Thao tác nhanh</h3>
       <div class="action-grid">
@@ -117,13 +135,41 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
-import { systemAdminApi, type SystemOverview } from '@/services/api'
+import { authApi, systemAdminApi, type ProvinceResponse, type SystemOverview } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 import { systemAdminErrorMessage } from '../systemAdminErrors'
 
 const toast = useToast()
+const router = useRouter()
+const authStore = useAuthStore()
+
+// A system administrator works in a province through the province
+// administration pages: the session moves to that province first.
+const provinces = ref<ProvinceResponse[]>([])
+const workProvince = ref(authStore.provinceCode)
+const enteringProvince = ref(false)
+const currentProvince = computed(() => authStore.provinceCode)
+const currentProvinceName = computed(() =>
+  provinces.value.find(province => province.code.toUpperCase() === currentProvince.value)?.name || currentProvince.value)
+
+const enterProvince = async () => {
+  if (!workProvince.value) return
+  enteringProvince.value = true
+  try {
+    if (workProvince.value.toUpperCase() !== authStore.provinceCode) {
+      await authStore.selectProvince(workProvince.value)
+    }
+    await router.push('/province-admin/dashboard')
+  } catch (err) {
+    toast.error('Không thể vào tỉnh/thành đã chọn', systemAdminErrorMessage(err, 'Tỉnh/thành chưa có node dữ liệu cho năm học hiện tại.'))
+  } finally {
+    enteringProvince.value = false
+  }
+}
 const loaded = ref(false)
 const overview = ref<SystemOverview>({
   province_count: 0,
@@ -138,6 +184,9 @@ const overview = ref<SystemOverview>({
 })
 
 onMounted(async () => {
+  authApi.listProvinces()
+    .then(list => { provinces.value = list })
+    .catch(() => toast.error('Không thể tải danh sách tỉnh/thành', 'Vui lòng thử lại sau.'))
   try {
     overview.value = await systemAdminApi.getOverview()
     loaded.value = true
@@ -149,4 +198,15 @@ onMounted(async () => {
 
 <style scoped>
 @import '../SystemAdmin.css';
+
+.province-work {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.province-work .filter-select {
+  min-width: 240px;
+}
 </style>

@@ -3,12 +3,12 @@
     <section class="school-dashboard__hero" aria-labelledby="school-welcome-title">
       <Card variant="elevated" padding="lg" class="school-dashboard__welcome-card">
         <div class="school-dashboard__welcome-content">
-          <Badge variant="brand" size="sm" class="school-dashboard__badge">ADMIN TRƯỜNG</Badge>
+          <Badge variant="brand" size="sm" class="school-dashboard__badge">{{ roleLabel }}</Badge>
           <h1 id="school-welcome-title" class="school-dashboard__welcome-title">{{ settings.name || 'Thông tin trường' }}</h1>
-          <p class="school-dashboard__welcome-description">Mã trường {{ settings.code || '—' }} • Quản lý hồ sơ, chỉ tiêu và nhập học.</p>
+          <p class="school-dashboard__welcome-description">Mã trường {{ settings.code || '—' }} • {{ isTeacher ? 'Xử lý, duyệt và tra cứu hồ sơ tuyển sinh.' : 'Quản lý hồ sơ, chỉ tiêu và nhập học.' }}</p>
           <div class="school-dashboard__actions">
-            <Button variant="primary" size="lg" icon="DocumentListIcon" @click="router.push('/school-admin/applications')">Duyệt hồ sơ</Button>
-            <Button variant="outline" size="lg" icon="ChartBarIcon" @click="router.push('/school-admin/reports')">Xem báo cáo</Button>
+            <Button variant="primary" size="lg" icon="DocumentListIcon" @click="openApplications">Duyệt hồ sơ</Button>
+            <Button variant="outline" size="lg" icon="ChartBarIcon" @click="router.push(`${basePath}/reports`)">Xem báo cáo</Button>
           </div>
         </div>
         <div class="school-dashboard__stats" role="list" aria-label="Thống kê tuyển sinh">
@@ -26,7 +26,7 @@
       <section class="school-dashboard__section" aria-labelledby="recent-title">
         <div class="school-dashboard__section-header">
           <h2 id="recent-title" class="school-dashboard__section-title">Hồ sơ đăng ký gần đây</h2>
-          <Button variant="ghost" size="sm" @click="router.push('/school-admin/applications')">Xem tất cả</Button>
+          <Button variant="ghost" size="sm" @click="openApplications">Xem tất cả</Button>
         </div>
         <Card variant="elevated" padding="none">
           <div class="school-dashboard__applications">
@@ -65,13 +65,15 @@ import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import { DocumentListIcon, ChartBarIcon, AcademicCapIcon, ClockIcon, UserCircleIcon } from '@/components/ui/icons'
-import { schoolAdminApi, type SchoolApplication } from '@/services/api'
+import type { SchoolApplication } from '@/services/api'
+import { useSchoolStaff } from '@/composables/useSchoolStaff'
 import { useToast } from '@/composables/useToast'
 
 const route = useRoute()
 void route
 const router = useRouter()
 const toast = useToast()
+const { api, basePath, isTeacher, roleLabel } = useSchoolStaff()
 const settings = ref({ name: '', code: '' })
 const quickStats = ref([
   { label: 'Hồ sơ đăng ký', value: 0, icon: DocumentListIcon, color: 'var(--color-brand-700)', bg: 'var(--color-brand-100)' },
@@ -91,7 +93,7 @@ const getApiError = (error: unknown) => {
 
 onMounted(async () => {
   try {
-    const stats = await schoolAdminApi.getDashboard()
+    const stats = await api.value.getDashboard()
     quickStats.value = [
       { ...quickStats.value[0]!, value: stats.total_applications },
       { ...quickStats.value[1]!, value: stats.pending_review },
@@ -107,7 +109,7 @@ onMounted(async () => {
   } catch (error) { toast.error('Không thể tải thống kê trường', getApiError(error)) }
 
   try {
-    const applications: SchoolApplication[] = await schoolAdminApi.listApplications()
+    const applications: SchoolApplication[] = await api.value.listApplications()
     recentApplications.value = applications.slice(0, 3).map(application => ({
       id: application.application_no,
       student: application.student_name,
@@ -119,12 +121,12 @@ onMounted(async () => {
   } catch (error) { toast.error('Không thể tải hồ sơ gần đây', getApiError(error)) }
 
   try {
-    const loaded = await schoolAdminApi.getSettings()
+    const loaded = await api.value.getSettings()
     settings.value = { name: loaded.name, code: loaded.code }
   } catch (error) { toast.error('Không thể tải thông tin trường', getApiError(error)) }
 })
 
-const openApplications = () => router.push('/school-admin/applications')
+const openApplications = () => router.push(`${basePath.value}/applications`)
 </script>
 
 <style scoped src="./Dashboard.css"></style>

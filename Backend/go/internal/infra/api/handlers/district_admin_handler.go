@@ -110,6 +110,24 @@ func (h *DistrictAdminHandler) ListReports(c echo.Context) error {
 	return c.JSON(http.StatusOK, reports)
 }
 
+// ReviewApplications approves or rejects applications to the district's schools.
+func (h *DistrictAdminHandler) ReviewApplications(c echo.Context) error {
+	districtID, handled, err := h.districtID(c)
+	if err != nil || handled {
+		return err
+	}
+	accountID, err := reviewerID(c)
+	if err != nil {
+		return err
+	}
+	review, ok, err := bindApplicationReview(c)
+	if !ok {
+		return err
+	}
+	updated, err := h.districtAdminUC.ReviewApplications(c.Request().Context(), districtID, accountID, review)
+	return replyApplicationReview(c, updated, err)
+}
+
 func (h *DistrictAdminHandler) districtID(c echo.Context) (uuid.UUID, bool, error) {
 	accountID, ok := c.Get("account_id").(uuid.UUID)
 	if !ok || accountID == uuid.Nil {

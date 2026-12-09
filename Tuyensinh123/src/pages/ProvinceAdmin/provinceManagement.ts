@@ -36,6 +36,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   school_code_exists: 'Mã trường đã tồn tại.',
   district_missing: 'Huyện/quận không tồn tại.',
   province_unavailable: 'Cơ sở dữ liệu của tỉnh đang không khả dụng.',
+  application_not_found: 'Hồ sơ không còn trong phạm vi xử lý hoặc đã bị rút. Vui lòng tải lại danh sách.',
+  province_required: 'Vui lòng chọn tỉnh/thành phố làm việc.',
 }
 
 const VALIDATION_MESSAGES: Record<string, string> = {
@@ -55,6 +57,11 @@ const VALIDATION_MESSAGES: Record<string, string> = {
   'Address is too long': 'Địa chỉ quá dài.',
   'Contact email is invalid': 'Email liên hệ không hợp lệ.',
   'Phone number is invalid': 'Số điện thoại không hợp lệ.',
+  'Invalid application status': 'Trạng thái hồ sơ không hợp lệ.',
+  'Support email is invalid': 'Email hỗ trợ không hợp lệ.',
+  'Hotline is invalid': 'Hotline không hợp lệ.',
+  'The notice is at most 1000 characters': 'Thông báo tối đa 1000 ký tự.',
+  'The number of choices must be between 1 and 5': 'Số nguyện vọng phải từ 1 đến 5.',
 }
 
 export const provinceErrorMessage = (err: unknown, fallback: string): string => {

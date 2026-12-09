@@ -50,10 +50,14 @@ type RouteResolver interface {
 
 type AuthUseCase interface {
 	// Login signs in to a province (and optional academic year). Without a
-	// province, a global system administrator signs in to the gateway and any
-	// other account signs in to the province its roles belong to (a shared
-	// student account belongs to the province chosen at registration).
+	// province, a global system administrator signs in to the gateway, a shared
+	// student account reopens the province it used last (or none yet) and any
+	// other account signs in to the province its roles belong to.
 	Login(ctx context.Context, username, password, provinceCode, yearCode, ipAddress, userAgent string) (*LoginResult, error)
+	// SelectProvince moves the session of a refresh token to another province
+	// (current academic year). A shared student account is enrolled in the
+	// province the first time it chooses it.
+	SelectProvince(ctx context.Context, refreshToken, provinceCode string) (*LoginResult, error)
 	ListAvailableProvinces(ctx context.Context) ([]entity.Province, error)
 	Logout(ctx context.Context, tokenHash []byte) error
 	RefreshToken(ctx context.Context, refreshToken string) (*LoginResult, error)
@@ -83,12 +87,27 @@ type AuditLogger interface {
 	WriteAuditLog(ctx context.Context, entry repository.AuditEntry) error
 }
 
+// StudentProvinces enrolls shared student accounts in provinces. Its errors
+// are returned unchanged.
+type StudentProvinces interface {
+	// EnrollStudent makes sure the province node holds the student's record
+	// and marks the province as the one used last.
+	EnrollStudent(ctx context.Context, accountID uuid.UUID, provinceCode string) error
+	// LastStudentProvince returns the available province used last, or "".
+	LastStudentProvince(ctx context.Context, accountID uuid.UUID) (string, error)
+}
+
 // Option configures optional collaborators of the auth use case.
 type Option func(*authUseCase)
 
 // WithPermissionSource puts the caller's permissions in issued tokens.
 func WithPermissionSource(source PermissionSource) Option {
 	return func(u *authUseCase) { u.permissions = source }
+}
+
+// WithStudentProvinces lets shared student accounts choose their province.
+func WithStudentProvinces(students StudentProvinces) Option {
+	return func(u *authUseCase) { u.students = students }
 }
 
 // WithAuditLogger records sign-in attempts.
@@ -104,6 +123,7 @@ type authUseCase struct {
 	routes      RouteResolver
 	permissions PermissionSource
 	audit       AuditLogger
+	students    StudentProvinces
 }
 
 // NewAuthUseCase creates the authentication use case. routes may be nil, in
@@ -235,9 +255,23 @@ func (u *authUseCase) login(ctx context.Context, username, password, provinceCod
 	if err != nil {
 		return nil, err
 	}
-	if provinceCode == "" && !isSystemAdmin(roles) {
-		// No province chosen: use the province the account belongs to. Gateway
-		// administration (system admin without a province) touches no node.
+	switch {
+	case provinceCode != "" || isSystemAdmin(roles):
+		// Gateway administration (system admin without a province) touches no node.
+	case isSharedStudent(roles):
+		// A shared student account reopens the province it used last; before
+		// its first application it signs in without a province.
+		last, err := u.lastStudentProvince(ctx, account.ID)
+		if err != nil {
+			return nil, err
+		}
+		if last != "" {
+			if year, err := u.resolveProvinceYear(ctx, last, yearCode); err == nil {
+				provinceCode, resolvedYear = last, year
+			}
+		}
+	default:
+		// No province chosen: use the province the account belongs to.
 		inferred, err := u.inferProvince(ctx, roles)
 		if err != nil {
 			return nil, err
@@ -248,8 +282,10 @@ func (u *authUseCase) login(ctx context.Context, username, password, provinceCod
 		}
 		provinceCode, resolvedYear = inferred, year
 	}
-	if provinceCode != "" && !hasProvinceAccess(roles, provinceCode) {
-		return nil, ErrProvinceAccessDenied
+	if provinceCode != "" {
+		if err := u.authorizeProvince(ctx, account.ID, roles, provinceCode); err != nil {
+			return nil, err
+		}
 	}
 
 	permissions, err := u.effectivePermissions(ctx, roles, provinceCode)
@@ -388,7 +424,7 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 	}
 	provinceCode, resolvedYear := "", ""
 	if session.ProvinceCode == nil || *session.ProvinceCode == "" {
-		if !isSystemAdmin(roles) {
+		if !isSystemAdmin(roles) && !isSharedStudent(roles) {
 			return nil, ErrProvinceUnavailable
 		}
 	} else {
@@ -401,11 +437,85 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 		if err != nil {
 			return nil, err
 		}
-		if !hasProvinceAccess(roles, provinceCode) {
+		// A shared student was enrolled when the session chose the province.
+		if !hasProvinceAccess(roles, provinceCode) && !isSharedStudent(roles) {
 			return nil, ErrProvinceAccessDenied
 		}
 	}
+	return u.rotateSession(ctx, session, tokenHash, account, roles, provinceCode, resolvedYear)
+}
 
+func (u *authUseCase) SelectProvince(ctx context.Context, refreshToken, provinceCode string) (*LoginResult, error) {
+	tokenHash := u.hashToken(refreshToken)
+	session, err := u.sessionRepo.GetByTokenHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, repository.ErrSessionNotFound) {
+			return nil, ErrTokenExpired
+		}
+		return nil, err
+	}
+	account, err := u.accountRepo.GetByID(ctx, session.AccountID)
+	if err != nil {
+		return nil, err
+	}
+	if account.Status != entity.AccountStatusActive {
+		u.sessionRepo.Revoke(ctx, tokenHash)
+		return nil, ErrAccountDisabled
+	}
+	roles, err := u.accountRepo.GetRoles(ctx, account.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	provinceCode = strings.ToUpper(strings.TrimSpace(provinceCode))
+	if provinceCode == "" {
+		return nil, ErrProvinceUnavailable
+	}
+	resolvedYear, err := u.resolveProvinceYear(ctx, provinceCode, "")
+	if err != nil {
+		return nil, err
+	}
+	if err := u.authorizeProvince(ctx, account.ID, roles, provinceCode); err != nil {
+		return nil, err
+	}
+	result, err := u.rotateSession(ctx, session, tokenHash, account, roles, provinceCode, resolvedYear)
+	if u.audit != nil && err == nil {
+		if auditErr := u.audit.WriteAuditLog(ctx, repository.AuditEntry{
+			ActorAccountID: account.ID, ProvinceCode: &provinceCode, Action: "auth.select_province",
+			EntityType: "account", EntityID: account.ID.String(),
+		}); auditErr != nil {
+			log.Printf("Unable to write province selection audit log: %v", auditErr)
+		}
+	}
+	return result, err
+}
+
+// authorizeProvince lets an account into a province: a role there (or global
+// system administration), or a shared student account, which is enrolled in
+// the province the first time it enters it.
+func (u *authUseCase) authorizeProvince(ctx context.Context, accountID uuid.UUID, roles []entity.AccountRole, provinceCode string) error {
+	if hasProvinceAccess(roles, provinceCode) {
+		return nil
+	}
+	if !isSharedStudent(roles) || u.students == nil {
+		return ErrProvinceAccessDenied
+	}
+	return u.students.EnrollStudent(ctx, accountID, provinceCode)
+}
+
+func (u *authUseCase) lastStudentProvince(ctx context.Context, accountID uuid.UUID) (string, error) {
+	if u.students == nil {
+		return "", nil
+	}
+	return u.students.LastStudentProvince(ctx, accountID)
+}
+
+// rotateSession issues tokens for provinceCode and replaces the session of
+// tokenHash with a new one.
+func (u *authUseCase) rotateSession(
+	ctx context.Context, session *entity.Session, tokenHash []byte, account *entity.Account,
+	roles []entity.AccountRole, provinceCode, resolvedYear string,
+) (*LoginResult, error) {
 	permissions, err := u.effectivePermissions(ctx, roles, provinceCode)
 	if err != nil {
 		return nil, err
@@ -537,6 +647,16 @@ func (u *authUseCase) resolveProvinceYear(ctx context.Context, provinceCode, yea
 		return "", ErrProvinceUnavailable
 	}
 	return year, nil
+}
+
+// isSharedStudent reports a student account shared by every province.
+func isSharedStudent(roles []entity.AccountRole) bool {
+	for _, role := range roles {
+		if role.Scope == entity.RoleScopeGlobal && role.RoleCode == entity.RoleStudent {
+			return true
+		}
+	}
+	return false
 }
 
 func isSystemAdmin(roles []entity.AccountRole) bool {

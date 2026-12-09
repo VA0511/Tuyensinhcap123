@@ -7,6 +7,7 @@ import Dashboard from '@/pages/Student/Dashboard/Dashboard.vue'
 import AdmissionForm from '@/pages/Student/AdmissionForm/AdmissionForm.vue'
 import StudentInfo from '@/pages/Student/StudentInfo/StudentInfo.vue'
 import Result from '@/pages/Student/Result/Result.vue'
+import AccountInfo from '@/pages/Student/AccountInfo/AccountInfo.vue'
 
 // DistrictAdmin pages
 import DistrictAdminDashboard from '@/pages/DistrictAdmin/Dashboard/DistrictAdminDashboard.vue'
@@ -70,6 +71,13 @@ const router = createRouter({
       path: '/student/profile',
       name: 'student-profile',
       component: StudentInfo
+    },
+    {
+      // Personal details of the shared account (works before choosing a province).
+      path: '/student/account',
+      name: 'student-account',
+      component: AccountInfo,
+      meta: { title: 'Thông tin cá nhân', description: 'Cập nhật thông tin học sinh và phụ huynh' }
     },
     {
       path: '/student/result',
@@ -191,7 +199,7 @@ const router = createRouter({
       path: '/school-admin/applications',
       name: 'school-admin-applications',
       component: SchoolApplications,
-      meta: { title: 'Hồ sơ đăng ký', description: 'Quản lý và duyệt hồ sơ tuyển sinh.' }
+      meta: { title: 'Hồ sơ đăng ký', description: 'Quản lý và duyệt hồ sơ tuyển sinh của trường' }
     },
     {
       path: '/school-admin/quotas',
@@ -228,6 +236,30 @@ const router = createRouter({
       name: 'school-admin-settings',
       component: SchoolSettings,
       meta: { title: 'Cài đặt trường', description: 'Cấu hình thông tin trường.' }
+    },
+    // Teacher routes: the school pages, for the school of the teacher's
+    // assignment and limited to what a teacher may do.
+    {
+      path: '/teacher',
+      redirect: { name: 'teacher-dashboard' }
+    },
+    {
+      path: '/teacher/dashboard',
+      name: 'teacher-dashboard',
+      component: SchoolDashboard,
+      meta: { title: 'Tổng quan', description: 'Theo dõi tình hình tuyển sinh của trường.' }
+    },
+    {
+      path: '/teacher/applications',
+      name: 'teacher-applications',
+      component: SchoolApplications,
+      meta: { title: 'Xử lý & duyệt hồ sơ', description: 'Xử lý, duyệt và tra cứu hồ sơ tuyển sinh của trường.', permission: 'application.review' }
+    },
+    {
+      path: '/teacher/reports',
+      name: 'teacher-reports',
+      component: SchoolReports,
+      meta: { title: 'Báo cáo & thống kê', description: 'Báo cáo tuyển sinh của trường.', permission: 'report.view' }
     },
     // DepartmentAdmin routes
     {
@@ -269,6 +301,13 @@ const router = createRouter({
       name: 'department-admin-reports',
       component: DepartmentAdminDashboard,
       meta: { title: 'Báo cáo phòng', description: 'Báo cáo tuyển sinh cấp phòng.' }
+    },
+    {
+      // Exam configuration, read-only for department administrators.
+      path: '/department-admin/exams',
+      name: 'department-admin-exams',
+      component: DepartmentAdminDashboard,
+      meta: { title: 'Kỳ thi tuyển sinh', description: 'Xem cấu hình kỳ thi trong phạm vi phòng.' }
     },
     {
       path: '/department-admin/settings',
@@ -342,13 +381,16 @@ const router = createRouter({
 // Route guard: every page except sign-in and registration needs a signed-in account that holds
 // the role of the page's area and, when the route declares one, its permission.
 // The API enforces the same rules; this keeps users out of pages they cannot use.
-const AREA_ROLES: Array<[prefix: string, role: string]> = [
-  ['/student', 'student'],
-  ['/school-admin', 'school_admin'],
-  ['/district-admin', 'district_admin'],
-  ['/department-admin', 'department_admin'],
-  ['/province-admin', 'province_admin'],
-  ['/admin', 'system_admin'],
+// A system administrator also uses the province pages, in the province chosen
+// for the session.
+const AREA_ROLES: Array<[prefix: string, roles: string[]]> = [
+  ['/student', ['student']],
+  ['/school-admin', ['school_admin']],
+  ['/teacher', ['teacher']],
+  ['/district-admin', ['district_admin']],
+  ['/department-admin', ['department_admin']],
+  ['/province-admin', ['province_admin', 'system_admin']],
+  ['/admin', ['system_admin']],
 ]
 
 const HOME_BY_ROLE: Record<string, string> = {
@@ -357,6 +399,7 @@ const HOME_BY_ROLE: Record<string, string> = {
   department_admin: '/department-admin/dashboard',
   district_admin: '/district-admin/dashboard',
   school_admin: '/school-admin/dashboard',
+  teacher: '/teacher/dashboard',
   student: '/student/dashboard',
 }
 
@@ -372,14 +415,19 @@ router.beforeEach(async (to) => {
   if (!auth.account) return { path: '/' }
 
   const area = AREA_ROLES.find(([prefix]) => to.path === prefix || to.path.startsWith(`${prefix}/`))
-  if (area && !auth.hasRole(area[1])) {
+  if (area && !auth.hasAnyRole(area[1])) {
     const home = auth.roles.map(role => HOME_BY_ROLE[role.role_code]).find(Boolean)
     return home && home !== to.path ? { path: home } : { path: '/' }
   }
 
+  // A system administrator enters the province pages after choosing a province.
+  if (area?.[0] === '/province-admin' && !auth.hasRole('province_admin') && !auth.provinceCode) {
+    return { path: '/admin/dashboard' }
+  }
+
   const permission = to.meta.permission as string | undefined
   if (permission && !auth.hasPermission(permission) && area) {
-    const home = HOME_BY_ROLE[area[1]]
+    const home = area[1].map(role => HOME_BY_ROLE[role]).find(Boolean)
     return home && home !== to.path ? { path: home } : { path: '/' }
   }
   return true

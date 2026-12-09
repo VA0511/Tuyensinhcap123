@@ -17,13 +17,14 @@ import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import { MagnifyingGlassIcon } from '@/components/ui/icons'
-import { schoolAdminApi,type SchoolReport } from '@/services/api'
+import type { SchoolReport } from '@/services/api'
+import { useSchoolStaff } from '@/composables/useSchoolStaff'
 import { useToast } from '@/composables/useToast'
-const toast=useToast(),records=ref<SchoolReport[]>([]),search=ref(''),viewing=ref<SchoolReport|null>(null)
+const { api }=useSchoolStaff(),toast=useToast(),records=ref<SchoolReport[]>([]),search=ref(''),viewing=ref<SchoolReport|null>(null)
 const filtered=computed(()=>{const q=search.value.trim().toLowerCase();return !q?records.value:records.value.filter(item=>`${item.id} ${item.report_name} ${item.period}`.toLowerCase().includes(q))})
 const completedCount=computed(()=>records.value.filter(item=>item.status==='completed').length)
 const formatDate=(value?:string|null)=>value?new Date(value).toLocaleDateString('vi-VN'):'—'
-onMounted(async()=>{try{records.value=await schoolAdminApi.listReports()}catch(error){toast.error('Không thể tải báo cáo','Vui lòng thử lại sau.')}})
+onMounted(async()=>{try{records.value=await api.value.listReports()}catch(error){toast.error('Không thể tải báo cáo','Vui lòng thử lại sau.')}})
 const exportCsv=()=>{const header=['Mã báo cáo','Tên báo cáo','Kỳ dữ liệu','Người tạo','Trạng thái'];const rows=filtered.value.map(item=>[item.id,item.report_name,item.period||'—',item.requested_by||'Admin trường',item.status==='completed'?'Đã xuất':'Đang xử lý']);const csv=[header,...rows].map(row=>row.map(value=>`"${String(value).replaceAll('"','""')}"`).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='bao-cao-tuyen-sinh.csv';link.click();URL.revokeObjectURL(url)}
 </script>
 <style scoped src="./Reports.css"></style>

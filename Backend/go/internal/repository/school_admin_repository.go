@@ -27,16 +27,28 @@ var (
 )
 
 func (r *studentRepository) GetSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error) {
+	return r.schoolIDForRole(ctx, accountID, "school_admin")
+}
+
+// GetTeacherSchoolIDForAccount returns the active school a teacher is assigned to.
+func (r *studentRepository) GetTeacherSchoolIDForAccount(ctx context.Context, accountID uuid.UUID) (uuid.UUID, error) {
+	return r.schoolIDForRole(ctx, accountID, "teacher")
+}
+
+// schoolIDForRole returns the single active school where the account holds
+// roleCode; ErrSchoolAdminNotFound when there is none and
+// ErrAmbiguousSchoolAdmin when there are several.
+func (r *studentRepository) schoolIDForRole(ctx context.Context, accountID uuid.UUID, roleCode string) (uuid.UUID, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT assignment.school_id
 		FROM admissions.local_account_assignments assignment
 		JOIN admissions.schools school ON school.id = assignment.school_id AND school.is_active = TRUE
-		WHERE assignment.account_id = $1 AND assignment.role_code = 'school_admin'
+		WHERE assignment.account_id = $1 AND assignment.role_code = $2
 		  AND assignment.is_active = TRUE
 		  AND (assignment.expires_at IS NULL OR assignment.expires_at > NOW())
 		ORDER BY assignment.assigned_at DESC
 		LIMIT 2
-	`, accountID)
+	`, accountID, roleCode)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -258,15 +270,36 @@ func (r *studentRepository) BulkUpdateApplicationStatus(ctx context.Context, sch
 }
 
 func updateSchoolApplicationStatus(ctx context.Context, tx pgx.Tx, schoolID, applicationID, accountID uuid.UUID, status string, reviewNote *string) (bool, error) {
+	return updateApplicationStatusInScope(ctx, tx, schoolApplicationScope, []any{schoolID}, applicationID, accountID, status, reviewNote)
+}
+
+// Conditions on the application "a" limiting the applications an administrator
+// may review; $2 is the unit ID.
+const (
+	schoolApplicationScope = `EXISTS (SELECT 1 FROM admissions.application_choices c
+	              WHERE c.application_id = a.id AND c.school_id = $2)`
+	districtApplicationScope = `EXISTS (SELECT 1 FROM admissions.application_choices c
+	              JOIN admissions.schools s ON s.id = c.school_id
+	              WHERE c.application_id = a.id AND s.district_id = $2)`
+	departmentApplicationScope = `EXISTS (SELECT 1 FROM admissions.application_choices c
+	              JOIN admissions.department_quotas dq
+	                ON dq.exam_id = a.exam_id AND dq.department_id = $2 AND dq.program_code = c.program_code
+	              WHERE c.application_id = a.id)`
+	provinceApplicationScope = `TRUE`
+)
+
+// updateApplicationStatusInScope records a review of one application when it
+// satisfies scope (see the *ApplicationScope conditions, scopeArgs filling
+// their placeholders from $2), and its status history.
+func updateApplicationStatusInScope(ctx context.Context, tx pgx.Tx, scope string, scopeArgs []any, applicationID, accountID uuid.UUID, status string, reviewNote *string) (bool, error) {
 	var previous string
 	err := tx.QueryRow(ctx, `
 		SELECT a.status
 		FROM admissions.applications a
 		WHERE a.id = $1 AND a.status NOT IN ('draft', 'withdrawn')
-		  AND EXISTS (SELECT 1 FROM admissions.application_choices c
-		              WHERE c.application_id = a.id AND c.school_id = $2)
+		  AND `+scope+`
 		FOR UPDATE
-	`, applicationID, schoolID).Scan(&previous)
+	`, append([]any{applicationID}, scopeArgs...)...).Scan(&previous)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrSchoolApplicationNotFound
 	}
@@ -288,6 +321,60 @@ func updateSchoolApplicationStatus(ctx context.Context, tx pgx.Tx, schoolID, app
 		VALUES ($1, $2, $3, $4, $5)
 	`, applicationID, previous, status, accountID, reviewNote)
 	return err == nil, err
+}
+
+// ApplicationScope is the unit whose applications an administrator reviews.
+type ApplicationScope struct {
+	// Level is ScopeProvince, ScopeDepartment or ScopeDistrict.
+	Level string
+	// UnitID is the department or district; unused for the province.
+	UnitID uuid.UUID
+}
+
+const (
+	ScopeProvince   = "province"
+	ScopeDepartment = "department"
+	ScopeDistrict   = "district"
+)
+
+// ErrInvalidApplicationScope is returned for an unknown scope level.
+var ErrInvalidApplicationScope = errors.New("invalid application scope")
+
+// ReviewApplications sets the status of applications within scope, all or
+// none: an application outside the scope returns ErrSchoolApplicationNotFound.
+func (r *studentRepository) ReviewApplications(ctx context.Context, scope ApplicationScope, accountID uuid.UUID, applicationIDs []uuid.UUID, status string, reviewNote *string) (int, error) {
+	var condition string
+	var args []any
+	switch scope.Level {
+	case ScopeProvince:
+		condition = provinceApplicationScope
+	case ScopeDepartment:
+		condition, args = departmentApplicationScope, []any{scope.UnitID}
+	case ScopeDistrict:
+		condition, args = districtApplicationScope, []any{scope.UnitID}
+	default:
+		return 0, ErrInvalidApplicationScope
+	}
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	updated := 0
+	for _, id := range applicationIDs {
+		didUpdate, err := updateApplicationStatusInScope(ctx, tx, condition, args, id, accountID, status, reviewNote)
+		if err != nil {
+			return 0, err
+		}
+		if didUpdate {
+			updated++
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+	return updated, nil
 }
 
 func (r *studentRepository) ListSchoolQuotas(ctx context.Context, schoolID uuid.UUID) ([]entity.SchoolQuota, error) {

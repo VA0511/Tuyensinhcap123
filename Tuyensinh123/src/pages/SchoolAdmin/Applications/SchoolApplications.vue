@@ -1,5 +1,5 @@
 <template>
-  <PageLayout title="Hồ sơ đăng ký" subtitle="Quản lý và duyệt hồ sơ tuyển sinh của trường">
+  <PageLayout :title="String($route.meta.title ?? 'Hồ sơ đăng ký')" :subtitle="String($route.meta.description ?? 'Quản lý và duyệt hồ sơ tuyển sinh của trường')">
     <div class="school-applications">
       <div class="header-actions">
         <button class="btn-primary" @click="exportData">
@@ -132,7 +132,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
-import { schoolAdminApi, type SchoolApplication } from '@/services/api'
+import type { SchoolApplication } from '@/services/api'
+import { useSchoolStaff } from '@/composables/useSchoolStaff'
 import { useToast } from '@/composables/useToast'
 
 interface Application {
@@ -160,6 +161,7 @@ const selectedApplication = ref<Application | null>(null)
 const currentPage = ref(1)
 const pageSize = 10
 const toast = useToast()
+const { api } = useSchoolStaff()
 
 const formatDate = (value?: string | null) => value
   ? new Date(value).toLocaleDateString('vi-VN')
@@ -194,7 +196,7 @@ const errorMessage = (error: unknown) => {
 
 const loadApplications = async () => {
   try {
-    applications.value = (await schoolAdminApi.listApplications()).map(toViewApplication)
+    applications.value = (await api.value.listApplications()).map(toViewApplication)
   } catch (error) {
     toast.error('Không thể tải hồ sơ', errorMessage(error))
   }
@@ -203,7 +205,7 @@ const loadApplications = async () => {
 onMounted(async () => {
   await loadApplications()
   try {
-    const classes = await schoolAdminApi.listClasses()
+    const classes = await api.value.listClasses()
     availableClasses.value = classes.map(item => item.class_name)
   } catch (error) {
     toast.error('Không thể tải danh sách lớp', errorMessage(error))
@@ -249,7 +251,7 @@ const toggleSelectAll = () => {
 
 const viewDetail = (app: Application) => {
   selectedApplication.value = app
-  schoolAdminApi.getApplication(app.id)
+  api.value.getApplication(app.id)
     .then(application => { selectedApplication.value = toViewApplication(application) })
     .catch(error => toast.error('Không thể tải chi tiết hồ sơ', errorMessage(error)))
 }
@@ -264,7 +266,7 @@ const approveAndClose = async () => {
 
 const updateStatus = async (app: Application, status: 'approved' | 'rejected') => {
   try {
-    const updated = await schoolAdminApi.updateApplicationStatus(app.id, { status })
+    const updated = await api.value.updateApplicationStatus(app.id, { status })
     const view = toViewApplication(updated)
     Object.assign(app, view)
     if (selectedApplication.value?.id === app.id) selectedApplication.value = view
@@ -290,7 +292,7 @@ const bulkUpdate = async (status: 'approved' | 'rejected') => {
     return
   }
   try {
-    const result = await schoolAdminApi.bulkUpdateApplicationStatus({ application_ids: ids, status })
+    const result = await api.value.bulkUpdateApplicationStatus({ application_ids: ids, status })
     await loadApplications()
     selectedApps.value = []
     selectAll.value = false

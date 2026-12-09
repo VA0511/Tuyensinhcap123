@@ -6,8 +6,9 @@ import {
   type AccountResponse,
   type RoleResponse,
   type ProvinceResponse,
+  type MenuItem,
 } from '@/services/api'
-import { setTokens, clearTokens, getAccessToken } from '@/services/api'
+import { setTokens, clearTokens, getAccessToken, getRefreshToken } from '@/services/api'
 import router from '@/router'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -16,9 +17,13 @@ export const useAuthStore = defineStore('auth', () => {
   const loading = ref(false)
   const error = ref<string | null>(null)
   // Filled when the account belongs to several provinces: the sign-in must
-  // be repeated with one of them. Single-province accounts (every student
-  // account) never need it.
+  // be repeated with one of them. Single-province accounts never need it, and
+  // a student account is shared by every province (it chooses one when
+  // applying, see selectProvince).
   const provinceChoices = ref<ProvinceResponse[]>([])
+  // Menu of the session from the gateway; null until loaded (or when it could
+  // not be loaded: the layout then uses its built-in menu).
+  const menu = ref<MenuItem[] | null>(null)
 
   // Computed
   const isAuthenticated = computed(() => !!account.value && !!getAccessToken())
@@ -30,6 +35,8 @@ export const useAuthStore = defineStore('auth', () => {
   // Permissions granted for the signed-in province (from the access token).
   const permissions = computed(() => account.value?.permissions || [])
   const hasPermission = (permission: string) => permissions.value.includes(permission)
+  // The province the session uses ('' when a student has not chosen one yet).
+  const provinceCode = computed(() => (account.value?.province_code || '').toUpperCase())
 
   // Actions
   const LOGIN_ERRORS: Record<string, string> = {
@@ -60,6 +67,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       // Store account info
       account.value = response.account
+      await loadMenu()
 
       // Redirect by a role of the signed-in province; a sign-in without a
       // province is the system admin console.
@@ -89,6 +97,25 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  const loadMenu = async (): Promise<void> => {
+    try {
+      menu.value = await authApi.getMenu()
+    } catch {
+      menu.value = null
+    }
+  }
+
+  // Moves the session to another province. A student account is enrolled in
+  // the province the first time it chooses it. API errors are thrown.
+  const selectProvince = async (code: string): Promise<void> => {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) throw new Error('No refresh token available')
+    const response = await authApi.selectProvince(refreshToken, code)
+    setTokens(response.access_token, response.refresh_token)
+    account.value = { ...response.account, province_code: response.province_code }
+    await loadMenu()
+  }
+
   const resetProvinceChoices = (): void => {
     provinceChoices.value = []
   }
@@ -106,6 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       clearTokens()
       account.value = null
+      menu.value = null
       loading.value = false
       router.push('/')
     }
@@ -115,6 +143,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const profile = await authApi.me()
       account.value = profile
+      await loadMenu()
     } catch {
       // Token might be expired
       clearTokens()
@@ -196,8 +225,11 @@ export const useAuthStore = defineStore('auth', () => {
     hasScope,
     permissions,
     hasPermission,
+    provinceCode,
+    menu,
     // Actions
     login,
+    selectProvince,
     resetProvinceChoices,
     logout,
     fetchProfile,

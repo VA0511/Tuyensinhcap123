@@ -55,6 +55,14 @@
                     <button class="btn-icon" @click="viewDetail(app)" title="Xem chi tiết">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                     </button>
+                    <template v-if="canReview && app.pending">
+                      <button class="btn-icon success" :disabled="reviewing === app.uuid" @click="review(app, 'approved')" title="Duyệt">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                      </button>
+                      <button class="btn-icon danger" :disabled="reviewing === app.uuid" @click="review(app, 'rejected')" title="Từ chối">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                      </button>
+                    </template>
                   </div>
                 </td>
               </tr>
@@ -75,9 +83,12 @@ import { ref, computed, onMounted, watch } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import { departmentAdminApi, type AdminApplication } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 
 interface Application {
   key: string
+  uuid: string
+  pending: boolean
   id: string
   student: string
   school: string
@@ -89,6 +100,9 @@ interface Application {
 }
 
 const toast = useToast()
+const authStore = useAuthStore()
+const canReview = computed(() => authStore.hasPermission('application.review'))
+const reviewing = ref('')
 const schools = ref<string[]>([])
 const applications = ref<Application[]>([])
 const searchQuery = ref('')
@@ -117,11 +131,13 @@ watch([searchQuery, schoolFilter, statusFilter], () => {
   currentPage.value = 1
 })
 
-onMounted(async () => {
+const loadApplications = async () => {
   try {
     const records = await departmentAdminApi.listApplications()
     applications.value = records.map((application: AdminApplication) => ({
       key: `${application.id}-${application.choice_number}`,
+      uuid: application.id,
+      pending: ['submitted', 'under_review', 'needs_correction'].includes(application.status),
       id: application.application_no,
       student: application.student_name,
       school: application.school_name,
@@ -135,7 +151,30 @@ onMounted(async () => {
   } catch {
     toast.error('Không thể tải hồ sơ trong phạm vi Phòng', 'Vui lòng thử lại sau.')
   }
-})
+}
+
+onMounted(loadApplications)
+
+const REVIEW_ERRORS: Record<string, string> = {
+  application_not_found: 'Hồ sơ không còn trong phạm vi xử lý hoặc đã bị rút. Vui lòng tải lại danh sách.',
+  permission_denied: 'Tài khoản không có quyền duyệt hồ sơ.',
+}
+
+// Approves or rejects an application in the department's scope, then reloads.
+const review = async (app: Application, status: 'approved' | 'rejected') => {
+  if (status === 'rejected' && !confirm(`Từ chối hồ sơ ${app.id} của ${app.student}?`)) return
+  reviewing.value = app.uuid
+  try {
+    await departmentAdminApi.reviewApplications({ application_ids: [app.uuid], status })
+    await loadApplications()
+    toast.success(status === 'approved' ? 'Đã duyệt hồ sơ' : 'Đã từ chối hồ sơ', `${app.id} · ${app.student}`)
+  } catch (error: unknown) {
+    const code = (error as { response?: { data?: { error?: string } } }).response?.data?.error
+    toast.error('Không thể cập nhật hồ sơ', (code && REVIEW_ERRORS[code]) || 'Vui lòng thử lại sau.')
+  } finally {
+    reviewing.value = ''
+  }
+}
 
 const viewDetail = (app: Application) => toast.info(app.student, `${app.id} · ${app.school} · ${app.status}`)
 </script>

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { Component } from 'vue'
+import * as Icons from '@/components/ui/icons'
 import { ChevronLeftIcon, ChevronRightIcon, UserCircleIcon, LogoutIcon } from '@/components/ui/icons'
 import Avatar from '@/components/ui/Avatar.vue'
 import type { NavItem } from '@/types/navigation'
@@ -57,9 +58,11 @@ const handleLogout = () => {
   emit('update:modelValue', false)
 }
 
-const getIconComponent = (iconName: string | Component | undefined) => {
-  return iconName
-}
+// Navigation items name their icon ('HomeIcon'…): resolve it to the icon
+// component, since icons are not registered as global components.
+const iconComponents = Icons as unknown as Record<string, Component | undefined>
+const getIconComponent = (icon: string | Component | undefined): Component | undefined =>
+  typeof icon === 'string' ? iconComponents[icon] : icon
 
 const getLinkClasses = (item: NavItem) => {
   let cls = 'sidebar__link'
@@ -137,7 +140,9 @@ watch(() => props.collapsed, (val) => {
             @click="handleItemClick(item)"
             :aria-current="item.exactActiveClass ? 'page' : undefined"
           >
-            <component :is="getIconComponent(item.icon)" class="sidebar__icon" aria-hidden="true" />
+            <span v-if="getIconComponent(item.icon)" class="sidebar__icon" aria-hidden="true">
+              <component :is="getIconComponent(item.icon)" />
+            </span>
             <span v-show="!localCollapsed" class="sidebar__label">{{ item.label }}</span>
           </router-link>
         </li>
@@ -347,7 +352,8 @@ watch(() => props.collapsed, (val) => {
   color: var(--color-brand-700);
 }
 
-.sidebar__link--active {
+.sidebar__link--active,
+.sidebar__link--active:hover {
   background: var(--color-brand-gradient);
   color: var(--color-text-inverse);
   box-shadow: var(--shadow-sm);
@@ -358,6 +364,9 @@ watch(() => props.collapsed, (val) => {
 }
 
 .sidebar__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 20px;
   height: 20px;
   flex-shrink: 0;

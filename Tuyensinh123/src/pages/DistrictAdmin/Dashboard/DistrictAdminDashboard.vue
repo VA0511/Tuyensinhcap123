@@ -107,7 +107,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in filteredRows" :key="row[0] ?? ''">
+              <tr v-for="(row, rowIndex) in filteredRows" :key="`${row[0] ?? ''}-${rowIndex}`">
                 <td v-for="(value, index) in row" :key="index">
                   <Badge v-if="index === row.length - 1" :variant="statusVariant(String(value))" size="sm" :dot="true">
                     {{ value }}
@@ -117,6 +117,10 @@
                 <td>
                   <div class="district-page__actions">
                     <Button variant="ghost" size="sm" aria-label="Xem chi tiết" @click="handleRowAction(row[0] ?? '')">Xem</Button>
+                    <template v-if="isReviewable(row[0] ?? '')">
+                      <Button variant="ghost" size="sm" :disabled="reviewing === row[0]" @click="reviewApplication(row[0] ?? '', 'approved')">Duyệt</Button>
+                      <Button variant="ghost" size="sm" :disabled="reviewing === row[0]" @click="reviewApplication(row[0] ?? '', 'rejected')">Từ chối</Button>
+                    </template>
                   </div>
                 </td>
               </tr>
@@ -153,11 +157,13 @@ import {
   type DistrictSchool,
 } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import { useAuthStore } from '@/composables/useAuth'
 
 const route = useRoute()
 const router = useRouter()
 const searchQuery = ref('')
 const toast = useToast()
+const authStore = useAuthStore()
 const districtName = ref('')
 
 const pageTitle = computed(() => String(route.meta.title ?? 'Tổng quan'))
@@ -381,6 +387,33 @@ const loadPageData = async () => {
 
 onMounted(loadPageData)
 watch(() => route.name, loadPageData)
+
+// Applications to the district's schools can be approved or rejected while pending.
+const reviewing = ref('')
+const pendingStatuses = ['submitted', 'under_review', 'needs_correction']
+const isReviewable = (applicationNo: string) => route.name === 'district-admin-applications' &&
+  authStore.hasPermission('application.review') &&
+  applications.value.some(item => item.application_no === applicationNo && pendingStatuses.includes(item.status))
+const REVIEW_ERRORS: Record<string, string> = {
+  application_not_found: 'Hồ sơ không còn trong phạm vi xử lý hoặc đã bị rút. Vui lòng tải lại danh sách.',
+  permission_denied: 'Tài khoản không có quyền duyệt hồ sơ.',
+}
+const reviewApplication = async (applicationNo: string, status: 'approved' | 'rejected') => {
+  const application = applications.value.find(item => item.application_no === applicationNo)
+  if (!application) return
+  if (status === 'rejected' && !confirm(`Từ chối hồ sơ ${applicationNo} của ${application.student_name}?`)) return
+  reviewing.value = applicationNo
+  try {
+    await districtAdminApi.reviewApplications({ application_ids: [application.id], status })
+    await loadPageData()
+    toast.success(status === 'approved' ? 'Đã duyệt hồ sơ' : 'Đã từ chối hồ sơ', `${applicationNo} · ${application.student_name}`)
+  } catch (error: unknown) {
+    const code = (error as { response?: { data?: { error?: string } } }).response?.data?.error
+    toast.error('Không thể cập nhật hồ sơ', (code && REVIEW_ERRORS[code]) || getApiError(error))
+  } finally {
+    reviewing.value = ''
+  }
+}
 
 const statusVariant = (status: string): 'success' | 'warning' | 'info' | 'error' | 'brand' => {
   if (status.includes('Hoạt động') || status.includes('Đã duyệt') || status.includes('Đã xuất')) return 'success'

@@ -14,8 +14,9 @@ const route = useRoute()
 const { error: showError, success: showSuccess } = useToast()
 
 // The province is not chosen here: the backend signs each account in to the
-// province it belongs to (a student account uses the province chosen at
-// registration). Only an account with roles in several provinces is asked.
+// province it belongs to (a shared student account reopens the province it
+// used last and chooses provinces when applying). Only an account with roles
+// in several provinces is asked.
 const username = ref('')
 const password = ref('')
 const provinceCode = ref('')

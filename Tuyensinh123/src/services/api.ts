@@ -249,8 +249,9 @@ export interface RegisterGuardianRequest {
   address?: string
 }
 
+// A student account is shared by every province: the province is chosen when
+// applying (authApi.selectProvince), not at registration.
 export interface RegisterStudentRequest {
-  province_code: string
   username: string
   password: string
   last_name: string
@@ -267,8 +268,44 @@ export interface RegisterStudentResponse {
   account_id: string
   username: string
   display_name: string
-  province_code: string
-  student_code: string
+}
+
+// An item of the session's menu, returned by the gateway (GET /auth/menu).
+export interface MenuItem {
+  role_code: string
+  key: string
+  label: string
+  path: string
+  icon?: string
+}
+
+// Personal details of a shared student account, editable after registration.
+export interface StudentDetails {
+  last_name: string
+  first_name: string
+  // YYYY-MM-DD
+  date_of_birth?: string
+  gender?: StudentGender | ''
+  email?: string
+  phone?: string
+  guardian?: RegisterGuardianRequest
+  // false when the student still has to fill the details in
+  complete: boolean
+  // After an edit: provinces whose student record could not be updated yet.
+  unsynced_provinces?: string[]
+}
+
+export type UpdateStudentDetailsRequest = Omit<RegisterStudentRequest, 'username' | 'password'>
+
+// A province a student may apply in.
+export interface StudentProvince {
+  code: string
+  name: string
+  // The province already holds the student's record.
+  enrolled: boolean
+  student_code?: string | null
+  // The province the session uses.
+  current: boolean
 }
 
 export interface RefreshTokenRequest {
@@ -291,6 +328,8 @@ export interface AccountResponse {
   roles: RoleResponse[]
   // Permissions of the roles active in the signed-in province (menu/route checks).
   permissions?: string[]
+  // The province the session uses ('' when none is chosen yet).
+  province_code?: string
 }
 
 export interface RoleResponse {
@@ -388,6 +427,10 @@ export interface StudentAdmissionOptions {
     program_code: string
     program_name: string
   }>
+  // Number of school choices an application may list (province setting).
+  max_choices?: number
+  // The province's admission contact details and notice.
+  contact?: { support_email?: string; hotline?: string; notice?: string }
 }
 
 export interface StudentAdmissionResult {
@@ -636,6 +679,33 @@ export interface AdminSchool {
   is_active: boolean
 }
 
+// An administrator's decision on applications (POST .../applications/bulk-status).
+export interface ApplicationReviewRequest {
+  application_ids: string[]
+  status: 'approved' | 'rejected'
+  review_note?: string
+}
+
+// A province's admission rules and the contact details shown to students.
+export interface AdmissionSettings {
+  support_email: string
+  hotline: string
+  notice: string
+  max_application_choices: number
+  updated_at?: string
+}
+
+export interface AdmissionSettingsResponse {
+  province_code: string
+  province_name: string
+  academic_year: string
+  department_code?: string
+  department_name?: string
+  // The caller may change the settings.
+  editable: boolean
+  settings: AdmissionSettings
+}
+
 export interface AdminExam {
   id: string
   code: string
@@ -739,7 +809,7 @@ const createApiClient = (): AxiosInstance => {
       const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean }
 
       // If 401 and we haven't retried yet
-      const isPublicAuthRequest = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
+      const isPublicAuthRequest = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/select-province']
         .some((path) => originalRequest.url?.endsWith(path))
 
       if (error.response?.status === 401 && !isPublicAuthRequest && !originalRequest._retry) {
@@ -807,7 +877,7 @@ export const authApi = {
     return response.data
   },
 
-  // Public self-registration of a shared student account in one province
+  // Public self-registration of a student account shared by every province
   async registerStudent(data: RegisterStudentRequest): Promise<RegisterStudentResponse> {
     const response = await apiClient.post<RegisterStudentResponse>('/auth/register', data)
     return response.data
@@ -829,6 +899,41 @@ export const authApi = {
   // Get current user
   async me(): Promise<AccountResponse> {
     const response = await apiClient.get<AccountResponse>('/auth/me')
+    return response.data
+  },
+
+  // Moves the session to another province (a student is enrolled there the
+  // first time) and returns new tokens.
+  async selectProvince(refreshToken: string, provinceCode: string): Promise<LoginResponse> {
+    const response = await apiClient.post<LoginResponse>('/auth/select-province', {
+      refresh_token: refreshToken,
+      province_code: provinceCode,
+    })
+    return response.data
+  },
+
+  // Menu of the session: items of its active roles, filtered by permission.
+  async getMenu(): Promise<MenuItem[]> {
+    const response = await apiClient.get<MenuItem[]>('/auth/menu')
+    return response.data
+  },
+
+  // Personal details of the signed-in student (with or without a province).
+  async getStudentDetails(): Promise<StudentDetails> {
+    const response = await apiClient.get<StudentDetails>('/auth/student-details')
+    return response.data
+  },
+
+  // Saves edited personal details; the student records of every province the
+  // student applied in are updated too.
+  async updateStudentDetails(data: UpdateStudentDetailsRequest): Promise<StudentDetails> {
+    const response = await apiClient.put<StudentDetails>('/auth/student-details', data)
+    return response.data
+  },
+
+  // Provinces the signed-in student may apply in.
+  async listStudentProvinces(): Promise<StudentProvince[]> {
+    const response = await apiClient.get<StudentProvince[]>('/auth/student-provinces')
     return response.data
   },
 }
@@ -992,7 +1097,64 @@ export const schoolAdminApi = {
   },
 }
 
+// School-scoped operations shared by the school administrator and teachers:
+// both review the applications of their own school and view its statistics.
+export type SchoolStaffApi = Pick<typeof schoolAdminApi,
+  'getDashboard' | 'listApplications' | 'getApplication' | 'updateApplicationStatus' |
+  'bulkUpdateApplicationStatus' | 'listClasses' | 'listReports' | 'getSettings'>
+
+// A teacher works in the school of their assignment. The API exposes only the
+// operations a teacher may use; getSettings reads the school's details.
+export const teacherApi: SchoolStaffApi = {
+  async getDashboard() {
+    const response = await apiClient.get<SchoolDashboardStats>('/teacher/dashboard')
+    return response.data
+  },
+
+  async listApplications(params) {
+    const response = await apiClient.get<SchoolApplication[]>('/teacher/applications', { params })
+    return response.data
+  },
+
+  async getApplication(id) {
+    const response = await apiClient.get<SchoolApplication>(`/teacher/applications/${encodeURIComponent(id)}`)
+    return response.data
+  },
+
+  async updateApplicationStatus(id, data) {
+    const response = await apiClient.put<SchoolApplication>(
+      `/teacher/applications/${encodeURIComponent(id)}/status`, data
+    )
+    return response.data
+  },
+
+  async bulkUpdateApplicationStatus(data) {
+    const response = await apiClient.post<{ updated: number }>('/teacher/applications/bulk-status', data)
+    return response.data
+  },
+
+  async listClasses() {
+    const response = await apiClient.get<SchoolClass[]>('/teacher/classes')
+    return response.data
+  },
+
+  async listReports() {
+    const response = await apiClient.get<SchoolReport[]>('/teacher/reports')
+    return response.data
+  },
+
+  async getSettings() {
+    const response = await apiClient.get<SchoolSettings>('/teacher/school')
+    return response.data
+  },
+}
+
 export const districtAdminApi = {
+  async reviewApplications(data: ApplicationReviewRequest): Promise<{ updated: number }> {
+    const response = await apiClient.post<{ updated: number }>('/district-admin/applications/bulk-status', data)
+    return response.data
+  },
+
   async getDashboard(): Promise<DistrictDashboardStats> {
     const response = await apiClient.get<DistrictDashboardStats>('/district-admin/dashboard')
     return response.data
@@ -1025,6 +1187,18 @@ export const districtAdminApi = {
 }
 
 export const provinceAdminApi = {
+  async reviewApplications(data: ApplicationReviewRequest): Promise<{ updated: number }> {
+    const response = await apiClient.post<{ updated: number }>('/province-admin/applications/bulk-status', data)
+    return response.data
+  },
+  async getSettings(): Promise<AdmissionSettingsResponse> {
+    const response = await apiClient.get<AdmissionSettingsResponse>('/province-admin/settings')
+    return response.data
+  },
+  async updateSettings(data: Omit<AdmissionSettings, 'updated_at'>): Promise<AdmissionSettingsResponse> {
+    const response = await apiClient.put<AdmissionSettingsResponse>('/province-admin/settings', data)
+    return response.data
+  },
   async getDashboard(): Promise<ProvinceAdminStats> {
     const response = await apiClient.get<ProvinceAdminStats>('/province-admin/dashboard')
     return response.data
@@ -1060,6 +1234,20 @@ export const provinceAdminApi = {
 }
 
 export const departmentAdminApi = {
+  async reviewApplications(data: ApplicationReviewRequest): Promise<{ updated: number }> {
+    const response = await apiClient.post<{ updated: number }>('/department-admin/applications/bulk-status', data)
+    return response.data
+  },
+  // Exams the department has quotas in (read-only).
+  async listExams(): Promise<AdminExam[]> {
+    const response = await apiClient.get<AdminExam[]>('/department-admin/exams')
+    return response.data
+  },
+  // The department and, read-only, the province's admission settings.
+  async getSettings(): Promise<AdmissionSettingsResponse> {
+    const response = await apiClient.get<AdmissionSettingsResponse>('/department-admin/settings')
+    return response.data
+  },
   async getDashboard(): Promise<DepartmentAdminStats> {
     const response = await apiClient.get<DepartmentAdminStats>('/department-admin/dashboard')
     return response.data
