@@ -157,7 +157,7 @@ func TestStudentRoutesRequireStudentRole(t *testing.T) {
 		wantStatus   int
 	}{
 		{name: "student can read own profile", role: "student", roleProvince: "HN", wantStatus: http.StatusOK},
-		{name: "parent cannot use student routes", role: "parent", roleProvince: "HN", wantStatus: http.StatusForbidden},
+		{name: "teacher cannot use student routes", role: "teacher", roleProvince: "HN", wantStatus: http.StatusForbidden},
 		{name: "student role from another province is rejected", role: "student", roleProvince: "HCM", wantStatus: http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -1,22 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Select from '@/components/ui/Select.vue'
 import Alert from '@/components/ui/Alert.vue'
-import { parentApi, studentApi, type StudentApplication, type StudentAdmissionOptions, type StudentProfile } from '@/services/api'
+import { studentApi, type StudentApplication, type StudentAdmissionOptions } from '@/services/api'
 import { useToast } from '@/composables/useToast'
 import { BuildingOfficeIcon, CalendarIcon, CheckCircleIcon, DocumentPlusIcon, GraduationCapIcon, UserCircleIcon } from '@/components/ui/icons'
 
 const router = useRouter()
-const route = useRoute()
 const { success, error } = useToast()
-const isParent = computed(() => route.path.startsWith('/parent'))
 const options = ref<StudentAdmissionOptions>({ exams: [], schools: [] })
-const children = ref<StudentProfile[]>([])
-const selectedChildId = ref<string | null>(null)
 const examId = ref<string | null>(null)
 const schoolChoices = ref<Array<string | null>>([null])
 const loadingOptions = ref(true)
@@ -27,11 +23,6 @@ const submitError = ref('')
 const submittedApplication = ref<StudentApplication | null>(null)
 
 const selectedExam = computed(() => options.value.exams.find(exam => exam.id === examId.value))
-const parentName = computed(() => children.value.find(child => child.id === selectedChildId.value)?.guardian?.full_name)
-const childOptions = computed(() => children.value.map(child => ({
-  value: child.id,
-  label: `${child.full_name}${child.class_name ? ` · ${child.class_name}` : ''}`,
-})))
 const examOptions = computed(() => options.value.exams.map((exam) => ({
   value: exam.id,
   label: `${exam.exam_name} · ${exam.academic_year_name}`,
@@ -57,17 +48,9 @@ const formatDate = (value?: string | null) => value
 
 onMounted(async () => {
   try {
-    const [admissionOptions, linkedChildren] = await Promise.all([
-      isParent.value ? parentApi.getAdmissionOptions() : studentApi.getAdmissionOptions(),
-      isParent.value ? parentApi.getChildren() : Promise.resolve([]),
-    ])
-    options.value = admissionOptions
-    children.value = linkedChildren
-    selectedChildId.value = linkedChildren[0]?.id ?? null
+    options.value = await studentApi.getAdmissionOptions()
   } catch {
-    loadError.value = isParent.value
-      ? 'Không thể tải danh sách học sinh hoặc đợt tuyển sinh. Vui lòng thử tải lại trang.'
-      : 'Không thể tải đợt tuyển sinh. Vui lòng thử tải lại trang.'
+    loadError.value = 'Không thể tải đợt tuyển sinh. Vui lòng thử tải lại trang.'
   } finally {
     loadingOptions.value = false
   }
@@ -81,9 +64,7 @@ watch(examId, async (selectedExamId) => {
   loadingSchools.value = true
   loadError.value = ''
   try {
-    const examOptions = isParent.value
-      ? await parentApi.getAdmissionOptions(selectedExamId)
-      : await studentApi.getAdmissionOptions(selectedExamId)
+    const examOptions = await studentApi.getAdmissionOptions(selectedExamId)
     if (examId.value === selectedExamId) {
       options.value = examOptions
     }
@@ -97,6 +78,14 @@ watch(examId, async (selectedExamId) => {
     }
   }
 })
+
+const SUBMIT_ERRORS: Record<string, string> = {
+  school_unavailable: 'Một hoặc nhiều trường đã chọn hiện không nhận hồ sơ (trường chưa có ban tuyển sinh). Vui lòng tải lại trang và chọn lại.',
+  application_exists: 'Bạn đã nộp hồ sơ cho đợt tuyển sinh này.',
+  exam_unavailable: 'Đợt tuyển sinh này đã đóng hoặc chưa mở.',
+  validation_error: 'Thông tin nguyện vọng chưa hợp lệ. Vui lòng kiểm tra lại.',
+  student_not_found: 'Không tìm thấy hồ sơ học sinh của tài khoản này.',
+}
 
 const handleSubmit = async () => {
   submitError.value = ''
@@ -117,18 +106,11 @@ const handleSubmit = async () => {
         program_code: school!.program_code,
       })),
     }
-    if (isParent.value) {
-      if (!selectedChildId.value) {
-        submitError.value = 'Chọn học sinh để tiếp tục.'
-        return
-      }
-      submittedApplication.value = await parentApi.createChildApplication(selectedChildId.value, applicationData)
-    } else {
-      submittedApplication.value = await studentApi.createApplication(applicationData)
-    }
+    submittedApplication.value = await studentApi.createApplication(applicationData)
     success('Nộp hồ sơ thành công', `Mã hồ sơ: ${submittedApplication.value.application_no}`)
   } catch (requestError: any) {
-    submitError.value = requestError?.response?.data?.message || 'Không thể nộp hồ sơ. Vui lòng thử lại.'
+    const code: string | undefined = requestError?.response?.data?.error
+    submitError.value = (code && SUBMIT_ERRORS[code]) || 'Không thể nộp hồ sơ. Vui lòng thử lại.'
     error('Nộp hồ sơ thất bại', submitError.value)
   } finally {
     submitting.value = false
@@ -149,7 +131,7 @@ const removeChoice = (choiceIndex: number) => {
 </script>
 
 <template>
-  <PageLayout :title="isParent ? 'Đăng ký cho con' : 'Đăng ký tuyển sinh'" :subtitle="isParent ? 'Chọn học sinh, đợt tuyển sinh và trường nguyện vọng' : 'Chọn đợt tuyển sinh và trường nguyện vọng'" :user-name="isParent ? parentName : undefined">
+  <PageLayout title="Đăng ký tuyển sinh" subtitle="Chọn đợt tuyển sinh và trường nguyện vọng">
     <div class="admission__form-container">
       <Card variant="elevated" padding="lg" class="admission__card">
         <div v-if="submittedApplication" class="admission__success" role="status" aria-live="polite">
@@ -157,7 +139,15 @@ const removeChoice = (choiceIndex: number) => {
           <h2 class="admission__success-title">Nộp hồ sơ thành công!</h2>
           <p class="admission__success-desc">Hồ sơ đã được tiếp nhận và đang chờ xử lý.</p>
           <div class="admission__success-code">{{ submittedApplication.application_no }}</div>
-          <Button variant="primary" size="lg" @click="router.push(isParent ? '/parent/dashboard' : '/student/dashboard')" class="admission__success-btn">
+          <div v-if="submittedApplication.choices?.length" class="admission__success-schools">
+            <p>Hồ sơ được gửi tới ban tuyển sinh của:</p>
+            <ol>
+              <li v-for="choice in submittedApplication.choices" :key="choice.choice_number">
+                Nguyện vọng {{ choice.choice_number }}: <strong>{{ choice.school_name }}</strong>
+              </li>
+            </ol>
+          </div>
+          <Button variant="primary" size="lg" @click="router.push('/student/dashboard')" class="admission__success-btn">
             Về trang tổng quan
           </Button>
         </div>
@@ -172,9 +162,6 @@ const removeChoice = (choiceIndex: number) => {
           </header>
 
           <Alert v-if="loadError" type="error" title="Không tải được dữ liệu">{{ loadError }}</Alert>
-          <Alert v-else-if="isParent && !children.length" type="info" title="Chưa có học sinh liên kết">
-            Tài khoản này chưa được liên kết với hồ sơ học sinh. Vui lòng liên hệ đơn vị tuyển sinh.
-          </Alert>
           <Alert v-else-if="!loadingOptions && !options.exams.length" type="info" title="Chưa có đợt tuyển sinh">
             Hiện chưa có đợt tuyển sinh nào đang mở trên cơ sở dữ liệu được kết nối.
           </Alert>
@@ -185,20 +172,11 @@ const removeChoice = (choiceIndex: number) => {
 
           <form class="admission__form" @submit.prevent="handleSubmit">
             <Select
-              v-if="isParent"
-              v-model="selectedChildId"
-              :options="childOptions"
-              label="Học sinh (*)"
-              placeholder="Chọn học sinh"
-              :disabled="loadingOptions || !childOptions.length || submitting"
-              required
-            />
-            <Select
               v-model="examId"
               :options="examOptions"
               label="Đợt tuyển sinh (*)"
               placeholder="Chọn đợt tuyển sinh"
-              :disabled="loadingOptions || !examOptions.length || submitting || (isParent && !selectedChildId)"
+              :disabled="loadingOptions || !examOptions.length || submitting"
               searchable
               required
             >
@@ -247,7 +225,7 @@ const removeChoice = (choiceIndex: number) => {
               @click="addChoice"
             >Thêm nguyện vọng</Button>
             <div class="admission__footer">
-              <Button variant="ghost" size="lg" type="button" @click="router.push(isParent ? '/parent/dashboard' : '/student/dashboard')">Hủy</Button>
+              <Button variant="ghost" size="lg" type="button" @click="router.push('/student/dashboard')">Hủy</Button>
               <Button variant="primary" size="lg" type="submit" :loading="submitting" :disabled="loadingOptions || loadingSchools || !examOptions.length || !schoolOptions.length || schoolChoices.some(choice => choice === null)">
                 <DocumentPlusIcon class="icon" aria-hidden="true" />
                 Nộp hồ sơ
@@ -259,10 +237,10 @@ const removeChoice = (choiceIndex: number) => {
 
       <aside class="admission__sidebar" aria-label="Hướng dẫn đăng ký">
         <Card variant="outlined" padding="lg" class="admission__guide-card">
-          <h3 class="admission__guide-title"><GraduationCapIcon class="icon" aria-hidden="true" /> Lưu ý</h3>
+          <h3 class="admission__guide-title">Lưu ý</h3>
           <p>Chỉ các đợt đang mở và trường đang hoạt động trong cơ sở dữ liệu hiện tại mới xuất hiện ở đây.</p>
-          <p>{{ isParent ? 'Hồ sơ được tạo cho học sinh đang chọn và đồng bộ với tài khoản học sinh.' : 'Hồ sơ được tạo từ tài khoản học sinh đang đăng nhập.' }}</p>
-          <p><UserCircleIcon class="icon" aria-hidden="true" /> Nếu chưa có hồ sơ học sinh liên kết, vui lòng liên hệ đơn vị tuyển sinh.</p>
+          <p>Hồ sơ được tạo từ tài khoản học sinh đang đăng nhập.</p>
+          <p>Nếu chưa có hồ sơ học sinh liên kết, vui lòng liên hệ đơn vị tuyển sinh.</p>
         </Card>
       </aside>
     </div>
@@ -445,6 +423,18 @@ const removeChoice = (choiceIndex: number) => {
 }
 
 .admission__success-btn { min-width: 220px; }
+.admission__success-schools {
+  margin: 0 auto var(--space-5);
+  max-width: 440px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-secondary);
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.admission__success-schools p { margin: 0 0 var(--space-2); color: var(--color-text-secondary); }
+.admission__success-schools ol { margin: 0; padding-left: var(--space-5); }
 
 /* Sidebar Guide */
 .admission__sidebar { position: sticky; top: calc(var(--header-height) + var(--space-6)); height: fit-content; }

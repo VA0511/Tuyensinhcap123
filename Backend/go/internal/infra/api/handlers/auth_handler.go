@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -30,10 +31,10 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	}
 
 	// Validate required fields
-	if req.Username == "" || req.Password == "" || req.ProvinceCode == "" {
+	if req.Username == "" || req.Password == "" {
 		return c.JSON(http.StatusBadRequest, dto.ErrorResponse{
 			Error:   "validation_error",
-			Message: "Username, password and province are required",
+			Message: "Username and password are required",
 		})
 	}
 
@@ -42,8 +43,22 @@ func (h *AuthHandler) Login(c echo.Context) error {
 	userAgent := c.Request().UserAgent()
 
 	// Perform login
-	result, err := h.authUC.Login(c.Request().Context(), req.Username, req.Password, req.ProvinceCode, ipAddress, userAgent)
+	result, err := h.authUC.Login(
+		c.Request().Context(), req.Username, req.Password, req.ProvinceCode, req.YearCode, ipAddress, userAgent,
+	)
 	if err != nil {
+		var choice *auth_usecase.ProvinceChoiceError
+		if errors.As(err, &choice) {
+			provinces := make([]dto.ProvinceResponse, len(choice.Provinces))
+			for i, province := range choice.Provinces {
+				provinces[i] = dto.ProvinceResponse{Code: province.Code, Name: province.Name}
+			}
+			return c.JSON(http.StatusConflict, dto.ProvinceSelectionResponse{
+				Error:     "province_selection_required",
+				Message:   "This account belongs to several provinces; please choose one",
+				Provinces: provinces,
+			})
+		}
 		switch err {
 		case auth_usecase.ErrInvalidCredentials:
 			return c.JSON(http.StatusUnauthorized, dto.ErrorResponse{
@@ -70,6 +85,11 @@ func (h *AuthHandler) Login(c echo.Context) error {
 				Error:   "province_access_denied",
 				Message: "This account cannot access the selected province",
 			})
+		case auth_usecase.ErrProvinceRequired:
+			return c.JSON(http.StatusForbidden, dto.ErrorResponse{
+				Error:   "province_required",
+				Message: "This account is not assigned to any province",
+			})
 		default:
 			return c.JSON(http.StatusInternalServerError, dto.ErrorResponse{
 				Error:   "internal_error",
@@ -84,6 +104,11 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		RefreshToken: result.RefreshToken,
 		ExpiresIn:    result.ExpiresIn,
 		Account:      toAccountResponse(result.Account),
+		ProvinceCode: result.ProvinceCode,
+	}
+	response.Account.Permissions = result.Permissions
+	if response.Account.Permissions == nil {
+		response.Account.Permissions = []string{}
 	}
 
 	return c.JSON(http.StatusOK, response)

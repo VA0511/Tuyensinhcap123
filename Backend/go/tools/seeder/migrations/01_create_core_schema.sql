@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS core.province_databases (
     CONSTRAINT province_databases_status_check
         CHECK (status IN ('provisioning', 'active', 'maintenance', 'disabled')),
     CONSTRAINT province_databases_schema_version_check CHECK (schema_version > 0),
+    CONSTRAINT province_databases_province_database_unique
+        UNIQUE (province_code, database_name),
     CONSTRAINT province_databases_name_not_blank CHECK (BTRIM(database_name) <> ''),
     CONSTRAINT province_databases_secret_ref_not_blank
         CHECK (BTRIM(connection_secret_ref) <> '')

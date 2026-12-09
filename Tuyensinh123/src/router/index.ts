@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Login from '@/pages/Login/Login.vue'
+import Register from '@/pages/Register/Register.vue'
 
 // Student pages
 import Dashboard from '@/pages/Student/Dashboard/Dashboard.vue'
@@ -30,8 +31,15 @@ import SchoolSettings from '@/pages/SchoolAdmin/Settings/Settings.vue'
 import DepartmentAdminDashboard from '@/pages/DepartmentAdmin/Dashboard/DepartmentAdminDashboard.vue'
 import DepartmentApplications from '@/pages/DepartmentAdmin/Applications/DepartmentApplications.vue'
 
-// Parent pages
-import ParentDashboard from '@/pages/Parent/Dashboard/ParentDashboard.vue'
+// SystemAdmin pages
+import SystemAdminDashboard from '@/pages/SystemAdmin/Dashboard/SystemAdminDashboard.vue'
+import SystemProvinces from '@/pages/SystemAdmin/Provinces/SystemProvinces.vue'
+import SystemNodes from '@/pages/SystemAdmin/Nodes/SystemNodes.vue'
+import SystemRoutes from '@/pages/SystemAdmin/Routes/SystemRoutes.vue'
+import SystemAcademicYears from '@/pages/SystemAdmin/AcademicYears/SystemAcademicYears.vue'
+
+// Shared user management page (system, province, department and district admins)
+import UserManagement from '@/pages/UserManagement/UserManagement.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -40,6 +48,12 @@ const router = createRouter({
       path: '/',
       name: 'login',
       component: Login
+    },
+    {
+      // Public: a student creates a shared account and chooses its province.
+      path: '/register',
+      name: 'register',
+      component: Register
     },
     // Student routes
     {
@@ -262,60 +276,113 @@ const router = createRouter({
       component: DepartmentAdminDashboard,
       meta: { title: 'Cài đặt phòng', description: 'Cấu hình thông tin phòng GD&ĐT.' }
     },
-    // Parent routes
+    // SystemAdmin routes
     {
-      path: '/parent',
-      redirect: { name: 'parent-dashboard' }
+      path: '/admin',
+      redirect: { name: 'system-admin-dashboard' }
     },
     {
-      path: '/parent/dashboard',
-      name: 'parent-dashboard',
-      component: ParentDashboard,
-      meta: { title: 'Tổng quan', description: 'Theo dõi hồ sơ tuyển sinh của con.' }
+      path: '/admin/dashboard',
+      name: 'system-admin-dashboard',
+      component: SystemAdminDashboard,
+      meta: { title: 'Tổng quan hệ thống', description: 'Theo dõi cấu hình Gateway và các node dữ liệu.' }
     },
     {
-      path: '/parent/admission',
-      name: 'parent-admission',
-      component: AdmissionForm,
-      meta: { title: 'Đăng ký tuyển sinh', description: 'Nộp hồ sơ đăng ký tuyển sinh cho con.' }
+      path: '/admin/provinces',
+      name: 'system-admin-provinces',
+      component: SystemProvinces,
+      meta: { title: 'Quản lý tỉnh/thành', description: 'Thêm và cấu hình các tỉnh/thành phố tham gia hệ thống.', permission: 'system.manage' }
     },
     {
-      path: '/parent/applications',
-      name: 'parent-applications',
-      component: ParentDashboard,
-      meta: { title: 'Hồ sơ đã nộp', description: 'Xem danh sách hồ sơ đã nộp.' }
+      path: '/admin/nodes',
+      name: 'system-admin-nodes',
+      component: SystemNodes,
+      meta: { title: 'Quản lý Node (DB)', description: 'Quản lý các cơ sở dữ liệu nghiệp vụ theo tỉnh.', permission: 'system.manage' }
     },
     {
-      path: '/parent/result',
-      name: 'parent-result',
-      component: ParentDashboard,
-      meta: { title: 'Tra cứu kết quả', description: 'Xem kết quả tuyển sinh của con.' }
+      path: '/admin/routes',
+      name: 'system-admin-routes',
+      component: SystemRoutes,
+      meta: { title: 'Mapping tỉnh – năm học – node', description: 'Xác định node phục vụ từng tỉnh theo năm học.', permission: 'system.manage' }
     },
     {
-      path: '/parent/profile',
-      name: 'parent-profile',
-      component: ParentDashboard,
-      meta: { title: 'Hồ sơ con', description: 'Thông tin cá nhân học sinh.' }
+      path: '/admin/academic-years',
+      name: 'system-admin-academic-years',
+      component: SystemAcademicYears,
+      meta: { title: 'Năm học', description: 'Quản lý năm học và năm học hiện tại.', permission: 'system.manage' }
+    },
+    // User management routes
+    {
+      path: '/admin/province-admins',
+      name: 'system-admin-users',
+      component: UserManagement,
+      meta: { title: 'Admin tỉnh', description: 'Tạo và quản lý tài khoản Admin tỉnh.', permission: 'account.manage' }
     },
     {
-      path: '/parent/notifications',
-      name: 'parent-notifications',
-      component: ParentDashboard,
-      meta: { title: 'Thông báo từ trường', description: 'Nhận thông báo từ trường/huyện/sở.' }
+      path: '/province-admin/users',
+      name: 'province-admin-users',
+      component: UserManagement,
+      meta: { title: 'Quản lý người dùng', description: 'Tạo tài khoản quản trị và giáo viên trong tỉnh.', permission: 'account.manage' }
     },
     {
-      path: '/parent/help',
-      name: 'parent-help',
-      component: ParentDashboard,
-      meta: { title: 'Hướng dẫn & FAQ', description: 'Hướng dẫn sử dụng hệ thống.' }
+      path: '/department-admin/users',
+      name: 'department-admin-users',
+      component: UserManagement,
+      meta: { title: 'Quản lý người dùng', description: 'Tạo tài khoản Admin trường và giáo viên.', permission: 'account.manage' }
     },
     {
-      path: '/parent/contact',
-      name: 'parent-contact',
-      component: ParentDashboard,
-      meta: { title: 'Liên hệ hỗ trợ', description: 'Gửi yêu cầu hỗ trợ đến trường/huyện.' }
+      path: '/district-admin/users',
+      name: 'district-admin-users',
+      component: UserManagement,
+      meta: { title: 'Quản lý người dùng', description: 'Tạo tài khoản Admin trường và giáo viên.', permission: 'account.manage' }
     },
   ]
+})
+
+// Route guard: every page except sign-in and registration needs a signed-in account that holds
+// the role of the page's area and, when the route declares one, its permission.
+// The API enforces the same rules; this keeps users out of pages they cannot use.
+const AREA_ROLES: Array<[prefix: string, role: string]> = [
+  ['/student', 'student'],
+  ['/school-admin', 'school_admin'],
+  ['/district-admin', 'district_admin'],
+  ['/department-admin', 'department_admin'],
+  ['/province-admin', 'province_admin'],
+  ['/admin', 'system_admin'],
+]
+
+const HOME_BY_ROLE: Record<string, string> = {
+  system_admin: '/admin/dashboard',
+  province_admin: '/province-admin/dashboard',
+  department_admin: '/department-admin/dashboard',
+  district_admin: '/district-admin/dashboard',
+  school_admin: '/school-admin/dashboard',
+  student: '/student/dashboard',
+}
+
+router.beforeEach(async (to) => {
+  if (to.path === '/' || to.path === '/register') return true
+
+  // Loaded lazily: the auth store and API client import the router themselves.
+  const { getAccessToken } = await import('@/services/api')
+  if (!getAccessToken()) return { path: '/' }
+  const { useAuthStore } = await import('@/composables/useAuth')
+  const auth = useAuthStore()
+  if (!auth.account) await auth.initializeAuth()
+  if (!auth.account) return { path: '/' }
+
+  const area = AREA_ROLES.find(([prefix]) => to.path === prefix || to.path.startsWith(`${prefix}/`))
+  if (area && !auth.hasRole(area[1])) {
+    const home = auth.roles.map(role => HOME_BY_ROLE[role.role_code]).find(Boolean)
+    return home && home !== to.path ? { path: home } : { path: '/' }
+  }
+
+  const permission = to.meta.permission as string | undefined
+  if (permission && !auth.hasPermission(permission) && area) {
+    const home = HOME_BY_ROLE[area[1]]
+    return home && home !== to.path ? { path: home } : { path: '/' }
+  }
+  return true
 })
 
 export default router

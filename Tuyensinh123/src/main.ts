@@ -18,7 +18,6 @@ import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Avatar from '@/components/ui/Avatar.vue'
 import Table from '@/components/ui/Table.vue'
-import Stepper from '@/components/ui/Stepper.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import Toast from '@/components/ui/Toast.vue'
 import Alert from '@/components/ui/Alert.vue'
@@ -37,7 +36,6 @@ app.component('Card', Card)
 app.component('Badge', Badge)
 app.component('Avatar', Avatar)
 app.component('Table', Table)
-app.component('Stepper', Stepper)
 app.component('Skeleton', Skeleton)
 app.component('Toast', Toast)
 app.component('Alert', Alert)

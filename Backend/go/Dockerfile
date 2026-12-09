@@ -1,5 +1,6 @@
 # Build stage
-FROM golang:1.23-alpine AS builder
+# go.mod requires Go 1.26.
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /app
 

@@ -1,0 +1,9 @@
+.git
+.claude
+.vscode
+**/node_modules
+**/dist
+Backend/go/bin
+Backend/go/.env
+Backend/go/server.log
+*.jpg

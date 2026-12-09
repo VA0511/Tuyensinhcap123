@@ -12,6 +12,8 @@ export interface NavItem {
   expanded?: boolean
   exactActiveClass?: string
   active?: boolean
+  // Shown only when the signed-in user holds this permission.
+  permission?: string
 }
 
 export interface NavGroup {

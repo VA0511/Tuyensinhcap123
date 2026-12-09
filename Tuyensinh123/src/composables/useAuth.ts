@@ -1,6 +1,12 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import { authApi, accountApi, type AccountResponse, type RoleResponse, type LoginResponse } from '@/services/api'
+import {
+  authApi,
+  accountApi,
+  type AccountResponse,
+  type RoleResponse,
+  type ProvinceResponse,
+} from '@/services/api'
 import { setTokens, clearTokens, getAccessToken } from '@/services/api'
 import router from '@/router'
 
@@ -9,6 +15,10 @@ export const useAuthStore = defineStore('auth', () => {
   const account = ref<AccountResponse | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  // Filled when the account belongs to several provinces: the sign-in must
+  // be repeated with one of them. Single-province accounts (every student
+  // account) never need it.
+  const provinceChoices = ref<ProvinceResponse[]>([])
 
   // Computed
   const isAuthenticated = computed(() => !!account.value && !!getAccessToken())
@@ -17,14 +27,33 @@ export const useAuthStore = defineStore('auth', () => {
   const hasRole = (roleCode: string) => roles.value.some(r => r.role_code === roleCode)
   const hasAnyRole = (roleCodes: string[]) => roles.value.some(r => roleCodes.includes(r.role_code))
   const hasScope = (scope: string) => roles.value.some(r => r.scope === scope)
+  // Permissions granted for the signed-in province (from the access token).
+  const permissions = computed(() => account.value?.permissions || [])
+  const hasPermission = (permission: string) => permissions.value.includes(permission)
 
   // Actions
-  const login = async (username: string, password: string, provinceCode: string): Promise<boolean> => {
+  const LOGIN_ERRORS: Record<string, string> = {
+    invalid_credentials: 'Tên đăng nhập hoặc mật khẩu không đúng',
+    account_disabled: 'Tài khoản đã bị vô hiệu hóa',
+    account_locked: 'Tài khoản đang bị khóa',
+    province_unavailable: 'Tỉnh/thành phố của tài khoản hiện chưa sẵn sàng. Vui lòng thử lại sau.',
+    province_access_denied: 'Tài khoản không có quyền truy cập tỉnh/thành phố đã chọn',
+    province_required: 'Tài khoản chưa được gán tỉnh/thành phố nào',
+    province_selection_required: 'Tài khoản thuộc nhiều tỉnh/thành phố. Vui lòng chọn tỉnh/thành phố để tiếp tục.',
+  }
+
+  // provinceCode is optional: the backend uses the account's own province.
+  const login = async (username: string, password: string, provinceCode = ''): Promise<boolean> => {
     loading.value = true
     error.value = null
 
     try {
-      const response = await authApi.login({ username, password, province_code: provinceCode })
+      const response = await authApi.login({
+        username,
+        password,
+        ...(provinceCode ? { province_code: provinceCode } : {}),
+      })
+      provinceChoices.value = []
 
       // Store tokens
       setTokens(response.access_token, response.refresh_token)
@@ -32,8 +61,12 @@ export const useAuthStore = defineStore('auth', () => {
       // Store account info
       account.value = response.account
 
-      // Redirect based on role
-      const role = primaryRole.value
+      // Redirect by a role of the signed-in province; a sign-in without a
+      // province is the system admin console.
+      const signedInProvince = (response.province_code || '').toUpperCase()
+      const role = signedInProvince
+        ? roles.value.find(r => (r.province_code || '').toUpperCase() === signedInProvince) || primaryRole.value
+        : roles.value.find(r => r.role_code === 'system_admin') || primaryRole.value
       if (role) {
         await redirectByRole(role)
       } else {
@@ -42,12 +75,22 @@ export const useAuthStore = defineStore('auth', () => {
 
       return true
     } catch (err: unknown) {
-      const apiError = err as { response?: { data?: { message?: string; error?: string } } }
-      error.value = apiError.response?.data?.message || apiError.response?.data?.error || 'Đăng nhập thất bại'
+      const apiError = err as {
+        response?: { data?: { message?: string; error?: string; provinces?: ProvinceResponse[] } }
+      }
+      const data = apiError.response?.data
+      if (data?.error === 'province_selection_required' && data.provinces?.length) {
+        provinceChoices.value = data.provinces
+      }
+      error.value = (data?.error && LOGIN_ERRORS[data.error]) || data?.message || 'Đăng nhập thất bại'
       return false
     } finally {
       loading.value = false
     }
+  }
+
+  const resetProvinceChoices = (): void => {
+    provinceChoices.value = []
   }
 
   const logout = async (): Promise<void> => {
@@ -115,7 +158,6 @@ export const useAuthStore = defineStore('auth', () => {
   const redirectByRole = async (role: RoleResponse): Promise<void> => {
     const routeMap: Record<string, string> = {
       student: '/student/dashboard',
-      parent: '/parent/dashboard',
       teacher: '/teacher/dashboard',
       school_admin: '/school-admin/dashboard',
       district_admin: '/district-admin/dashboard',
@@ -144,6 +186,7 @@ export const useAuthStore = defineStore('auth', () => {
     account,
     loading,
     error,
+    provinceChoices,
     // Computed
     isAuthenticated,
     roles,
@@ -151,8 +194,11 @@ export const useAuthStore = defineStore('auth', () => {
     hasRole,
     hasAnyRole,
     hasScope,
+    permissions,
+    hasPermission,
     // Actions
     login,
+    resetProvinceChoices,
     logout,
     fetchProfile,
     updateProfile,

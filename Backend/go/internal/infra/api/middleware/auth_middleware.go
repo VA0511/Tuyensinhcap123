@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"context"
+	"errors"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -10,6 +12,22 @@ import (
 	"github.com/tuyensinhcap123/backend/internal/infra/api/dto"
 	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 )
+
+// ErrAccountInactive is returned by an AccountGuard for an account that is
+// locked, disabled or deleted.
+var ErrAccountInactive = errors.New("account is not active")
+
+// AccountGuard checks, on every authenticated request, that the token's
+// account is still active. Any other error is treated as a temporary failure.
+type AccountGuard func(ctx context.Context, accountID uuid.UUID) error
+
+var accountGuard AccountGuard
+
+// SetAccountGuard installs the account status check used by JWTAuth. It is
+// called once at start-up; without a guard tokens stay valid until expiry.
+func SetAccountGuard(guard AccountGuard) {
+	accountGuard = guard
+}
 
 // AuthConfig holds the configuration for auth middleware
 type AuthConfig struct {
@@ -105,15 +123,25 @@ func JWTAuth(config AuthConfig) echo.MiddlewareFunc {
 				})
 			}
 
+			if accountGuard != nil {
+				if err := accountGuard(c.Request().Context(), accountID); err != nil {
+					if errors.Is(err, ErrAccountInactive) {
+						return c.JSON(401, dto.ErrorResponse{
+							Error:   "account_inactive",
+							Message: "Account is locked or disabled",
+						})
+					}
+					return c.JSON(503, dto.ErrorResponse{
+						Error:   "service_unavailable",
+						Message: "Unable to verify account status",
+					})
+				}
+			}
+
 			// Extract username
 			username, _ := claims["username"].(string)
 			provinceCode, _ := claims["province_code"].(string)
-			if provinceCode == "" {
-				return c.JSON(401, dto.ErrorResponse{
-					Error:   "invalid_token",
-					Message: "Missing province in token",
-				})
-			}
+			yearCode, _ := claims["year_code"].(string)
 
 			// Extract roles
 			roles := []dto.RoleResponse{}
@@ -135,19 +163,42 @@ func JWTAuth(config AuthConfig) echo.MiddlewareFunc {
 				}
 			}
 
+			permissions := []string{}
+			if permissionClaim, ok := claims["permissions"].([]interface{}); ok {
+				for _, permission := range permissionClaim {
+					if code, ok := permission.(string); ok {
+						permissions = append(permissions, code)
+					}
+				}
+			}
+
+			// Only a global system administrator may hold a token without a
+			// province; such a token never reaches a provincial node.
+			if provinceCode == "" && !hasGlobalRole(roles, "system_admin") {
+				return c.JSON(401, dto.ErrorResponse{
+					Error:   "invalid_token",
+					Message: "Missing province in token",
+				})
+			}
+
 			// Set values in context
 			c.Set("account_id", accountID)
 			c.Set("username", username)
 			c.Set("roles", roles)
 			c.Set("province_code", provinceCode)
+			c.Set("year_code", yearCode)
+			c.Set("permissions", permissions)
 			c.Set("token", tokenString)
-			c.SetRequest(c.Request().WithContext(postgresql.WithProvinceCode(c.Request().Context(), provinceCode)))
+			requestCtx := postgresql.WithProvinceCode(c.Request().Context(), provinceCode)
+			requestCtx = postgresql.WithAcademicYear(requestCtx, yearCode)
+			c.SetRequest(c.Request().WithContext(requestCtx))
 
 			// Create account response for convenience
 			account := &dto.AccountResponse{
-				ID:       accountID.String(),
-				Username: username,
-				Roles:    roles,
+				ID:          accountID.String(),
+				Username:    username,
+				Roles:       roles,
+				Permissions: permissions,
 			}
 			c.Set("account", account)
 
@@ -261,6 +312,69 @@ func RequireScope(scope string) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+// MutationAudit describes a successful write request.
+type MutationAudit struct {
+	AccountID uuid.UUID
+	Method    string
+	Route     string
+	Params    map[string]string
+	IPAddress string
+}
+
+// AuditMutations reports every successful non-GET request of a route group,
+// e.g. to record gateway configuration changes in the system audit log.
+func AuditMutations(record func(ctx context.Context, audit MutationAudit)) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			err := next(c)
+			method := c.Request().Method
+			if err != nil || method == "GET" || method == "HEAD" || method == "OPTIONS" || c.Response().Status >= 400 {
+				return err
+			}
+			accountID, _ := c.Get("account_id").(uuid.UUID)
+			params := map[string]string{}
+			for i, name := range c.ParamNames() {
+				params[name] = c.ParamValues()[i]
+			}
+			record(c.Request().Context(), MutationAudit{
+				AccountID: accountID, Method: method, Route: c.Path(), Params: params, IPAddress: c.RealIP(),
+			})
+			return nil
+		}
+	}
+}
+
+// RequirePermission allows the request when the token grants any of the
+// permission codes (core.role_permissions of the signed-in roles). Tokens
+// issued before permissions were added carry none and must sign in again.
+func RequirePermission(permissionCodes ...string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			granted, _ := c.Get("permissions").([]string)
+			for _, permission := range granted {
+				for _, required := range permissionCodes {
+					if permission == required {
+						return next(c)
+					}
+				}
+			}
+			return c.JSON(403, dto.ErrorResponse{
+				Error:   "permission_denied",
+				Message: "Missing permission: " + strings.Join(permissionCodes, " or "),
+			})
+		}
+	}
+}
+
+func hasGlobalRole(roles []dto.RoleResponse, roleCode string) bool {
+	for _, role := range roles {
+		if role.RoleCode == roleCode && role.Scope == "global" {
+			return true
+		}
+	}
+	return false
 }
 
 func roleMatchesProvince(role dto.RoleResponse, provinceCode string) bool {

@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS admissions.schools (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT schools_type_check
         CHECK (school_type IN (
-            'primary', 'secondary', 'lower_secondary', 'upper_secondary', 'combined', 'other'
+            'preschool', 'primary', 'secondary', 'lower_secondary', 'upper_secondary', 'combined', 'other'
         )),
     CONSTRAINT schools_code_not_blank CHECK (BTRIM(school_code) <> ''),
     CONSTRAINT schools_name_not_blank CHECK (BTRIM(school_name) <> '')
@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS admissions.classes (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT classes_school_year_code_unique UNIQUE (school_id, academic_year_id, class_code),
-    CONSTRAINT classes_grade_check CHECK (grade_level BETWEEN 1 AND 12)
+    -- -2..0 are preschool (Mầm non) classes.
+    CONSTRAINT classes_grade_check CHECK (grade_level BETWEEN -2 AND 12)
 );
 
 -- Users authenticate centrally. These IDs deliberately have no cross-database FK.
@@ -108,9 +109,6 @@ CREATE TABLE IF NOT EXISTS admissions.local_account_assignments (
         (role_code = 'teacher'
             AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
         OR
-        (role_code = 'parent'
-            AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
-        OR
         (role_code = 'student'
             AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
     ),
@@ -127,9 +125,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_district_uidx
 CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_school_uidx
     ON admissions.local_account_assignments (account_id, role_code, school_id)
     WHERE school_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_parent_uidx
-    ON admissions.local_account_assignments (account_id, role_code, school_id)
-    WHERE role_code = 'parent' AND school_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_student_uidx
     ON admissions.local_account_assignments (account_id, role_code, school_id)
     WHERE role_code = 'student' AND school_id IS NOT NULL;
@@ -178,10 +173,11 @@ CREATE INDEX IF NOT EXISTS students_current_class_idx
     ON admissions.students (current_class_id)
     WHERE current_class_id IS NOT NULL;
 
+-- Parents and guardians have no account: they are contact details of the
+-- student, entered when the student registers.
 CREATE TABLE IF NOT EXISTS admissions.guardians (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    account_id      UUID UNIQUE,
-    full_name       VARCHAR(250) NOT NULL,
+    full_name      VARCHAR(250) NOT NULL,
     phone           VARCHAR(40),
     email           VARCHAR(320),
     id_number       VARCHAR(50),
@@ -221,6 +217,7 @@ CREATE TABLE IF NOT EXISTS admissions.entrance_exams (
     application_closes_at TIMESTAMPTZ,
     exam_date       DATE,
     status          VARCHAR(20) NOT NULL DEFAULT 'draft',
+    education_stage VARCHAR(30),
     created_by_account_id UUID,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -232,6 +229,10 @@ CREATE TABLE IF NOT EXISTS admissions.entrance_exams (
             OR application_opens_at IS NULL
             OR application_closes_at > application_opens_at
         ),
+    CONSTRAINT entrance_exams_stage_check CHECK (
+        education_stage IS NULL
+        OR education_stage IN ('preschool', 'primary', 'lower_secondary', 'upper_secondary')
+    ),
     CONSTRAINT entrance_exams_code_not_blank CHECK (BTRIM(exam_code) <> ''),
     CONSTRAINT entrance_exams_name_not_blank CHECK (BTRIM(exam_name) <> '')
 );
@@ -486,7 +487,7 @@ CREATE TABLE IF NOT EXISTS admissions.notifications (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT notifications_title_not_blank CHECK (BTRIM(title) <> ''),
     CONSTRAINT notifications_recipient_role_check
-        CHECK (recipient_role IN ('student', 'parent', 'teacher', 'school_admin', 'district_admin', 'department_admin', 'province_admin'))
+        CHECK (recipient_role IN ('student', 'teacher','school_admin', 'district_admin', 'department_admin', 'province_admin'))
 );
 
 CREATE INDEX IF NOT EXISTS notifications_recipient_unread_idx

@@ -28,7 +28,191 @@ const refreshAccessToken = async (): Promise<void> => {
 export interface LoginRequest {
   username: string
   password: string
+  // Optional: when omitted the backend uses the province of the account's
+  // roles (a student uses the province chosen at registration). Needed only
+  // when the account belongs to several provinces.
+  province_code?: string
+  // Optional academic year; the backend uses the current year when omitted.
+  year_code?: string
+}
+
+// System admin (gateway configuration)
+export interface SystemOverview {
+  province_count: number
+  active_province_count: number
+  node_count: number
+  active_node_count: number
+  route_count: number
+  account_count: number
+  province_admin_count: number
+  current_year_code: string
+  unrouted_provinces: string[]
+}
+
+export interface ManagedProvince {
+  code: string
+  name: string
+  is_active: boolean
+  route_count: number
+  current_node?: string | null
+  admin_count: number
+  account_count: number
+  created_at: string
+  updated_at: string
+}
+
+export type DatabaseNodeStatus = 'active' | 'maintenance' | 'disabled'
+
+export interface DatabaseNode {
+  code: string
+  name: string
+  connection_env: string
+  status: DatabaseNodeStatus
+  description?: string | null
+  route_count: number
+  env_configured: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface NodeHealth {
+  code: string
+  env_configured: boolean
+  reachable: boolean
+  latency_ms: number
+  message: string
+}
+
+export interface ManagedAcademicYear {
+  code: string
+  display_name: string
+  starts_on: string
+  ends_on: string
+  is_current: boolean
+  route_count: number
+}
+
+// Province management (exam configuration, schools, result publication)
+export type EducationStage = 'preschool' | 'primary' | 'lower_secondary' | 'upper_secondary'
+export type ExamStatus = 'draft' | 'published' | 'open' | 'closed' | 'completed' | 'cancelled'
+
+export interface ProvinceAcademicYear {
+  id: string
+  code: string
+  name: string
+  is_current: boolean
+}
+
+export interface ExamDetail {
+  id: string
+  code: string
+  name: string
+  academic_year_id: string
+  academic_year_code: string
+  education_stage?: EducationStage | null
+  application_opens_at?: string | null
+  application_closes_at?: string | null
+  exam_date?: string | null
+  status: ExamStatus
+  application_count: number
+  published_result_count: number
+}
+
+export interface ExamRequest {
+  code: string
+  name: string
+  academic_year_id: string
+  education_stage: EducationStage | ''
+  application_opens_at: string
+  application_closes_at: string
+  exam_date: string
+  status: ExamStatus
+}
+
+export interface SchoolDetail {
+  id: string
+  code: string
+  name: string
+  type: string
+  district_id?: string | null
+  district_name: string
+  address?: string | null
+  contact_email?: string | null
+  phone?: string | null
+  is_active: boolean
+}
+
+export interface SchoolRequest {
+  code: string
+  name: string
+  type: string
+  district_id: string
+  address: string
+  contact_email: string
+  phone: string
+  is_active: boolean
+}
+
+export interface ResultPublication {
+  exam_id: string
+  admitted: number
+  waitlisted: number
+  not_admitted: number
+  pending: number
+  published_at: string
+}
+
+// User management (account creation by administrators)
+export type ManagedRoleCode = 'province_admin' | 'department_admin' | 'district_admin' | 'school_admin' | 'teacher'
+export type ManagedUnitType = 'province' | 'department' | 'district' | 'school'
+
+export interface ManagedUser {
+  id: string
+  username: string
+  display_name: string
+  email?: string | null
+  phone?: string | null
+  status: string
+  role_code: ManagedRoleCode
   province_code: string
+  province_name: string
+  unit_type: ManagedUnitType | ''
+  unit_id?: string | null
+  unit_name: string
+  created_at: string
+  last_login_at?: string | null
+}
+
+export interface UserManagementOptions {
+  actor_role: 'system_admin' | 'province_admin' | 'department_admin' | 'district_admin'
+  province_code: string
+  roles: Array<{ role_code: ManagedRoleCode; unit_type: ManagedUnitType }>
+  units: Array<{ id: string; code: string; name: string; type: ManagedUnitType; is_active: boolean }>
+  provinces: Array<{ code: string; name: string; has_admin: boolean }>
+}
+
+export interface CreateUserRequest {
+  username: string
+  password: string
+  display_name: string
+  email: string
+  phone: string
+  role_code: ManagedRoleCode
+  province_code?: string
+  unit_id?: string
+}
+
+export interface ProvinceYearRoute {
+  province_code: string
+  province_name: string
+  year_code: string
+  year_name: string
+  is_current_year: boolean
+  node_code: string
+  node_name: string
+  node_status: DatabaseNodeStatus
+  is_active: boolean
+  updated_at: string
 }
 
 export interface ProvinceResponse {
@@ -41,6 +225,50 @@ export interface LoginResponse {
   refresh_token: string
   expires_in: number
   account: AccountResponse
+  // Province the session is bound to (empty for the system admin gateway).
+  province_code: string
+}
+
+// 409 body when an account belongs to several provinces.
+export interface ProvinceSelectionError {
+  error: 'province_selection_required'
+  message: string
+  provinces: ProvinceResponse[]
+}
+
+export type StudentGender = 'male' | 'female' | 'other' | 'unspecified'
+export type GuardianRelationship = 'mother' | 'father' | 'guardian' | 'other'
+
+// Parents and guardians have no account: they are entered with the student.
+export interface RegisterGuardianRequest {
+  full_name: string
+  relationship: GuardianRelationship
+  phone: string
+  email?: string
+  occupation?: string
+  address?: string
+}
+
+export interface RegisterStudentRequest {
+  province_code: string
+  username: string
+  password: string
+  last_name: string
+  first_name: string
+  // YYYY-MM-DD
+  date_of_birth: string
+  gender?: StudentGender | ''
+  email?: string
+  phone?: string
+  guardian: RegisterGuardianRequest
+}
+
+export interface RegisterStudentResponse {
+  account_id: string
+  username: string
+  display_name: string
+  province_code: string
+  student_code: string
 }
 
 export interface RefreshTokenRequest {
@@ -61,6 +289,8 @@ export interface AccountResponse {
   phone: string | null
   status: string
   roles: RoleResponse[]
+  // Permissions of the roles active in the signed-in province (menu/route checks).
+  permissions?: string[]
 }
 
 export interface RoleResponse {
@@ -509,7 +739,7 @@ const createApiClient = (): AxiosInstance => {
       const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean }
 
       // If 401 and we haven't retried yet
-      const isPublicAuthRequest = ['/auth/login', '/auth/refresh', '/auth/logout']
+      const isPublicAuthRequest = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout']
         .some((path) => originalRequest.url?.endsWith(path))
 
       if (error.response?.status === 401 && !isPublicAuthRequest && !originalRequest._retry) {
@@ -574,6 +804,12 @@ export const authApi = {
   // Login
   async login(credentials: LoginRequest): Promise<LoginResponse> {
     const response = await apiClient.post<LoginResponse>('/auth/login', credentials)
+    return response.data
+  },
+
+  // Public self-registration of a shared student account in one province
+  async registerStudent(data: RegisterStudentRequest): Promise<RegisterStudentResponse> {
+    const response = await apiClient.post<RegisterStudentResponse>('/auth/register', data)
     return response.data
   },
 
@@ -658,56 +894,6 @@ export const studentApi = {
     const response = await apiClient.get<StudentAdmissionResult>(
       `/students/results/${encodeURIComponent(applicationNo)}`
     )
-    return response.data
-  },
-}
-
-// Parent-facing APIs; all records are scoped to the authenticated parent's children.
-export const parentApi = {
-  async getChildren(): Promise<StudentProfile[]> {
-    const response = await apiClient.get<StudentProfile[]>('/parents/children')
-    return response.data
-  },
-
-  async getChildProfile(studentId: string): Promise<StudentProfile> {
-    const response = await apiClient.get<StudentProfile>(`/parents/children/${encodeURIComponent(studentId)}`)
-    return response.data
-  },
-
-  async listChildApplications(studentId: string): Promise<StudentApplication[]> {
-    const response = await apiClient.get<StudentApplication[]>(`/parents/children/${encodeURIComponent(studentId)}/applications`)
-    return response.data
-  },
-
-  async getChildApplication(studentId: string, id: string): Promise<StudentApplication> {
-    const response = await apiClient.get<StudentApplication>(`/parents/children/${encodeURIComponent(studentId)}/applications/${encodeURIComponent(id)}`)
-    return response.data
-  },
-
-  async createChildApplication(studentId: string, data: {
-    exam_id: string
-    choices: Array<{ school_id: string; program_code: string }>
-  }): Promise<StudentApplication> {
-    const response = await apiClient.post<StudentApplication>(`/parents/children/${encodeURIComponent(studentId)}/applications`, data)
-    return response.data
-  },
-
-  async listChildResults(studentId: string): Promise<StudentAdmissionResult[]> {
-    const response = await apiClient.get<StudentAdmissionResult[]>(`/parents/children/${encodeURIComponent(studentId)}/results`)
-    return response.data
-  },
-
-  async getChildResult(studentId: string, applicationNo: string): Promise<StudentAdmissionResult> {
-    const response = await apiClient.get<StudentAdmissionResult>(
-      `/parents/children/${encodeURIComponent(studentId)}/results/${encodeURIComponent(applicationNo)}`
-    )
-    return response.data
-  },
-
-  async getAdmissionOptions(examId?: string): Promise<StudentAdmissionOptions> {
-    const response = await apiClient.get<StudentAdmissionOptions>('/parents/admission-options', {
-      params: examId ? { exam_id: examId } : undefined,
-    })
     return response.data
   },
 }
@@ -905,6 +1091,116 @@ export const departmentAdminApi = {
 }
 
 // Health check
+export const systemAdminApi = {
+  async getOverview(): Promise<SystemOverview> {
+    const response = await apiClient.get<SystemOverview>('/system-admin/overview')
+    return response.data
+  },
+  async listProvinces(): Promise<ManagedProvince[]> {
+    const response = await apiClient.get<ManagedProvince[]>('/system-admin/provinces')
+    return response.data
+  },
+  async createProvince(data: { code: string; name: string; is_active: boolean }): Promise<void> {
+    await apiClient.post('/system-admin/provinces', data)
+  },
+  async updateProvince(code: string, data: { name: string; is_active: boolean }): Promise<void> {
+    await apiClient.put(`/system-admin/provinces/${encodeURIComponent(code)}`, data)
+  },
+  async listNodes(): Promise<DatabaseNode[]> {
+    const response = await apiClient.get<DatabaseNode[]>('/system-admin/nodes')
+    return response.data
+  },
+  async createNode(data: { code: string; name: string; connection_env: string; status: DatabaseNodeStatus; description: string }): Promise<void> {
+    await apiClient.post('/system-admin/nodes', data)
+  },
+  async updateNode(code: string, data: { name: string; connection_env: string; status: DatabaseNodeStatus; description: string }): Promise<void> {
+    await apiClient.put(`/system-admin/nodes/${encodeURIComponent(code)}`, data)
+  },
+  async deleteNode(code: string): Promise<void> {
+    await apiClient.delete(`/system-admin/nodes/${encodeURIComponent(code)}`)
+  },
+  async checkNode(code: string): Promise<NodeHealth> {
+    const response = await apiClient.post<NodeHealth>(`/system-admin/nodes/${encodeURIComponent(code)}/check`)
+    return response.data
+  },
+  async listAcademicYears(): Promise<ManagedAcademicYear[]> {
+    const response = await apiClient.get<ManagedAcademicYear[]>('/system-admin/academic-years')
+    return response.data
+  },
+  async createAcademicYear(data: { code: string; display_name: string; starts_on: string; ends_on: string }): Promise<void> {
+    await apiClient.post('/system-admin/academic-years', data)
+  },
+  async setCurrentAcademicYear(code: string): Promise<void> {
+    await apiClient.put(`/system-admin/academic-years/${encodeURIComponent(code)}/current`)
+  },
+  async listRoutes(): Promise<ProvinceYearRoute[]> {
+    const response = await apiClient.get<ProvinceYearRoute[]>('/system-admin/routes')
+    return response.data
+  },
+  async saveRoute(data: { province_code: string; year_code: string; node_code: string; is_active: boolean }): Promise<void> {
+    await apiClient.put('/system-admin/routes', data)
+  },
+  async deleteRoute(provinceCode: string, yearCode: string): Promise<void> {
+    await apiClient.delete(`/system-admin/routes/${encodeURIComponent(provinceCode)}/${encodeURIComponent(yearCode)}`)
+  },
+}
+
+export const provinceManagementApi = {
+  async listAcademicYears(): Promise<ProvinceAcademicYear[]> {
+    const response = await apiClient.get<ProvinceAcademicYear[]>('/province-admin/academic-years')
+    return response.data
+  },
+  async getExam(id: string): Promise<ExamDetail> {
+    const response = await apiClient.get<ExamDetail>(`/province-admin/exams/${encodeURIComponent(id)}`)
+    return response.data
+  },
+  async createExam(data: ExamRequest): Promise<ExamDetail> {
+    const response = await apiClient.post<ExamDetail>('/province-admin/exams', data)
+    return response.data
+  },
+  async updateExam(id: string, data: ExamRequest): Promise<ExamDetail> {
+    const response = await apiClient.put<ExamDetail>(`/province-admin/exams/${encodeURIComponent(id)}`, data)
+    return response.data
+  },
+  async setExamStatus(id: string, status: ExamStatus): Promise<void> {
+    await apiClient.put(`/province-admin/exams/${encodeURIComponent(id)}/status`, { status })
+  },
+  async publishResults(id: string): Promise<ResultPublication> {
+    const response = await apiClient.post<ResultPublication>(`/province-admin/exams/${encodeURIComponent(id)}/publish-results`)
+    return response.data
+  },
+  async getSchool(id: string): Promise<SchoolDetail> {
+    const response = await apiClient.get<SchoolDetail>(`/province-admin/schools/${encodeURIComponent(id)}`)
+    return response.data
+  },
+  async createSchool(data: SchoolRequest): Promise<SchoolDetail> {
+    const response = await apiClient.post<SchoolDetail>('/province-admin/schools', data)
+    return response.data
+  },
+  async updateSchool(id: string, data: SchoolRequest): Promise<SchoolDetail> {
+    const response = await apiClient.put<SchoolDetail>(`/province-admin/schools/${encodeURIComponent(id)}`, data)
+    return response.data
+  },
+}
+
+export const userManagementApi = {
+  async getOptions(): Promise<UserManagementOptions> {
+    const response = await apiClient.get<UserManagementOptions>('/users/options')
+    return response.data
+  },
+  async listUsers(params?: { province_code?: string }): Promise<ManagedUser[]> {
+    const response = await apiClient.get<ManagedUser[]>('/users', { params })
+    return response.data
+  },
+  async createUser(data: CreateUserRequest): Promise<ManagedUser> {
+    const response = await apiClient.post<ManagedUser>('/users', data)
+    return response.data
+  },
+  async setStatus(id: string, status: 'active' | 'locked'): Promise<void> {
+    await apiClient.put(`/users/${encodeURIComponent(id)}/status`, { status })
+  },
+}
+
 export const healthApi = {
   async check(): Promise<{ status: string }> {
     const response = await apiClient.get<{ status: string }>('/health')

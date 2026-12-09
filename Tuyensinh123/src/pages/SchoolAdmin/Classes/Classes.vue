@@ -74,10 +74,12 @@
             </select>
             <p v-if="studentsLoading" class="school-modal__hint" role="status">Đang tải danh sách học sinh…</p>
             <p v-else-if="eligibleStudents.length === 0" class="school-modal__hint">
-              Chưa có học sinh trúng tuyển vào trường này.
+              Chưa có học sinh trúng tuyển vào trường này. Hồ sơ nhà trường đã duyệt chỉ trở thành
+              trúng tuyển sau khi Sở GD&amp;ĐT công bố kết quả của kỳ thi; khi đó học sinh sẽ xuất hiện tại đây.
             </p>
             <p v-else class="school-modal__hint">
-              Chỉ hiển thị học sinh có kết quả trúng tuyển vào trường đang quản lý.
+              Chỉ hiển thị học sinh có kết quả trúng tuyển đã được Sở công bố vào trường đang quản lý.
+              Hồ sơ mới duyệt nhưng chưa công bố kết quả sẽ chưa có trong danh sách.
             </p>
           </div>
           <div class="school-modal__footer">

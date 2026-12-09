@@ -33,8 +33,7 @@ VALUES
     ('district_admin', 'District administrator', 'province', 'Manages a district'),
     ('school_admin', 'School administrator', 'province', 'Manages a school'),
     ('teacher', 'Teacher', 'province', 'Manages assigned class and student workflows'),
-    ('parent', 'Parent or guardian', 'province', 'Manages linked student records'),
-    ('student', 'Student', 'province', 'Views and manages own admission records')
+    ('student', 'Student', 'province', 'Shared self-registered account; views and manages own admission records')
 ON CONFLICT (role_code) DO UPDATE SET
     role_name = EXCLUDED.role_name,
     scope = EXCLUDED.scope,
@@ -94,7 +93,8 @@ FROM (VALUES
     ('province_admin', 'announcement.manage'),
     ('province_admin', 'report.view'),
     ('province_admin', 'settings.manage'),
-    ('department_admin', 'exam.manage'),
+    ('department_admin', 'account.manage'),
+    ('department_admin', 'role.manage'),
     ('department_admin', 'quota.manage'),
     ('department_admin', 'application.review'),
     ('department_admin', 'result.publish'),
@@ -105,7 +105,8 @@ FROM (VALUES
     ('district_admin', 'application.review'),
     ('district_admin', 'inspection.manage'),
     ('district_admin', 'report.view'),
-    ('school_admin', 'account.manage'),
+    ('district_admin', 'account.manage'),
+    ('district_admin', 'role.manage'),
     ('school_admin', 'school.manage'),
     ('school_admin', 'class.manage'),
     ('school_admin', 'application.review'),
@@ -115,11 +116,6 @@ FROM (VALUES
     ('teacher', 'student.profile.manage'),
     ('teacher', 'application.review'),
     ('teacher', 'report.view'),
-    ('parent', 'application.submit'),
-    ('parent', 'application.read.own'),
-    ('parent', 'result.read.own'),
-    ('parent', 'student.profile.read.own'),
-    ('parent', 'notification.read.own'),
     ('student', 'application.submit'),
     ('student', 'application.read.own'),
     ('student', 'result.read.own'),
@@ -183,6 +179,20 @@ ON CONFLICT (year_code) DO UPDATE SET
     is_current = EXCLUDED.is_current,
     updated_at = NOW();
 
+-- Each node reads its connection string from the named backend environment variable.
+INSERT INTO core.database_nodes (node_code, node_name, connection_env, status, description)
+VALUES
+    ('NODE_HN_2026_2027', 'Node Hà Nội', 'PROVINCE_DATABASE_URL_HN', 'active',
+     'Cơ sở dữ liệu tuyển sinh Hà Nội'),
+    ('NODE_HCM_2026_2027', 'Node TP. Hồ Chí Minh', 'PROVINCE_DATABASE_URL_HCM', 'active',
+     'Cơ sở dữ liệu tuyển sinh TP. Hồ Chí Minh')
+ON CONFLICT (node_code) DO UPDATE SET
+    node_name = EXCLUDED.node_name,
+    connection_env = EXCLUDED.connection_env,
+    status = EXCLUDED.status,
+    description = EXCLUDED.description,
+    updated_at = NOW();
+
 INSERT INTO core.province_year_routes (
     province_code, year_code, node_code, database_name, is_active
 )
@@ -210,7 +220,9 @@ VALUES
     (5, 'Lớp 5', 'primary'), (6, 'Lớp 6', 'lower_secondary'),
     (7, 'Lớp 7', 'lower_secondary'), (8, 'Lớp 8', 'lower_secondary'),
     (9, 'Lớp 9', 'lower_secondary'), (10, 'Lớp 10', 'upper_secondary'),
-    (11, 'Lớp 11', 'upper_secondary'), (12, 'Lớp 12', 'upper_secondary')
+    (11, 'Lớp 11', 'upper_secondary'), (12, 'Lớp 12', 'upper_secondary'),
+    (-2, 'Lớp Mầm (3 tuổi)', 'preschool'), (-1, 'Lớp Chồi (4 tuổi)', 'preschool'),
+    (0, 'Lớp Lá (5 tuổi)', 'preschool')
 ON CONFLICT (grade_level) DO UPDATE SET
     grade_name = EXCLUDED.grade_name,
     education_stage = EXCLUDED.education_stage;
@@ -307,6 +319,16 @@ ON CONFLICT (province_code, organization_code) DO UPDATE SET
 -- Bcrypt hash (cost=10) for "password123":
 -- $2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6
 -- To generate new hash: go run tools/seeder/gen_hash.go
+-- There is no parent role: parents and guardians are stored with the student
+-- record. Remove the former demo parent accounts from existing databases.
+DELETE FROM core.account_roles WHERE role_code = 'parent';
+DELETE FROM core.roles WHERE role_code = 'parent';
+DELETE FROM core.accounts
+WHERE id IN (
+    '30000000-0000-4000-8000-000000000005',
+    '30000000-0000-4000-8000-000000000012'
+);
+
 INSERT INTO core.accounts (
     id, username, email, password_hash, display_name, status
 )
@@ -319,8 +341,6 @@ VALUES
      'tran.thu.ha@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Trần Thu Hà', 'active'),
     ('30000000-0000-4000-8000-000000000004', 'LeVanHung',
      'le.van.hung@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Lê Văn Hùng', 'active'),
-    ('30000000-0000-4000-8000-000000000005', 'NguyenThiLan',
-     'nguyen.thi.lan@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Thị Lan', 'active'),
     ('30000000-0000-4000-8000-000000000006', 'NguyenMinhAn',
      'nguyen.minh.an@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Minh An', 'active'),
     ('30000000-0000-4000-8000-000000000007', 'PhamThiHuong',
@@ -333,12 +353,15 @@ VALUES
      'nguyen.thuy.duong@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Nguyễn Thùy Dương', 'active'),
     ('30000000-0000-4000-8000-000000000011', 'TranQuocBao',
      'tran.quoc.bao@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Trần Quốc Bảo', 'active'),
-    ('30000000-0000-4000-8000-000000000012', 'LeThuyNga',
-     'le.thuy.nga@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Lê Thúy Nga', 'active'),
     ('30000000-0000-4000-8000-000000000013', 'PhamGiaKhang',
      'pham.gia.khang@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Phạm Gia Khang', 'active'),
     ('30000000-0000-4000-8000-000000000014', 'BuiMinhTam',
-     'bui.minh.tam@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Bùi Minh Tâm', 'active')
+     'bui.minh.tam@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Bùi Minh Tâm', 'active'),
+    -- Every school that receives applications needs a school admin to review them.
+    ('30000000-0000-4000-8000-000000000015', 'LeMinhKhoa',
+     'le.minh.khoa@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Lê Minh Khoa', 'active'),
+    ('30000000-0000-4000-8000-000000000016', 'DangThuTrang',
+     'dang.thu.trang@example.com', '$2a$10$kllsjieQmnm5J52E7vQfdeBS83QEwIuHktJ0OduxlJeS1/WjCS9d6', 'Đặng Thu Trang', 'active')
 ON CONFLICT (id) DO UPDATE SET
     username = EXCLUDED.username,
     email = EXCLUDED.email,
@@ -347,32 +370,22 @@ ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     updated_at = NOW();
 
-UPDATE core.accounts
-SET phone = '09091234501',
-    updated_at = NOW()
-WHERE id = '30000000-0000-4000-8000-000000000005';
-
-UPDATE core.accounts
-SET phone = '09091234512',
-    updated_at = NOW()
-WHERE id = '30000000-0000-4000-8000-000000000012';
-
 DELETE FROM core.account_roles
 WHERE account_id IN (
     '30000000-0000-4000-8000-000000000001',
     '30000000-0000-4000-8000-000000000002',
     '30000000-0000-4000-8000-000000000003',
     '30000000-0000-4000-8000-000000000004',
-    '30000000-0000-4000-8000-000000000005',
     '30000000-0000-4000-8000-000000000006',
     '30000000-0000-4000-8000-000000000007',
     '30000000-0000-4000-8000-000000000008',
     '30000000-0000-4000-8000-000000000009',
     '30000000-0000-4000-8000-000000000010',
     '30000000-0000-4000-8000-000000000011',
-    '30000000-0000-4000-8000-000000000012',
     '30000000-0000-4000-8000-000000000013',
-    '30000000-0000-4000-8000-000000000014'
+    '30000000-0000-4000-8000-000000000014',
+    '30000000-0000-4000-8000-000000000015',
+    '30000000-0000-4000-8000-000000000016'
 );
 
 INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
@@ -380,8 +393,8 @@ VALUES
     ('30000000-0000-4000-8000-000000000001', 'system_admin', 'global', NULL),
     ('30000000-0000-4000-8000-000000000002', 'province_admin', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000003', 'school_admin', 'province', 'HN'),
+    ('30000000-0000-4000-8000-000000000015', 'school_admin', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000004', 'teacher', 'province', 'HN'),
-    ('30000000-0000-4000-8000-000000000005', 'parent', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000006', 'student', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000007', 'district_admin', 'province', 'HN'),
     ('30000000-0000-4000-8000-000000000008', 'department_admin', 'province', 'HN')
@@ -391,8 +404,8 @@ INSERT INTO core.account_roles (account_id, role_code, scope, province_code)
 VALUES
     ('30000000-0000-4000-8000-000000000009', 'province_admin', 'province', 'HCM'),
     ('30000000-0000-4000-8000-000000000010', 'school_admin', 'province', 'HCM'),
+    ('30000000-0000-4000-8000-000000000016', 'school_admin', 'province', 'HCM'),
     ('30000000-0000-4000-8000-000000000011', 'teacher', 'province', 'HCM'),
-    ('30000000-0000-4000-8000-000000000012', 'parent', 'province', 'HCM'),
     ('30000000-0000-4000-8000-000000000013', 'student', 'province', 'HCM'),
     ('30000000-0000-4000-8000-000000000014', 'district_admin', 'province', 'HCM'),
     ('30000000-0000-4000-8000-000000000008', 'department_admin', 'province', 'HCM')

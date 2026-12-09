@@ -155,14 +155,16 @@
             <div class="province-filter">
               <select v-model="examStatus" aria-label="Lọc trạng thái kỳ thi"><option value="">Tất cả trạng thái</option><option value="Đang mở">Đang mở</option><option value="Sắp mở">Sắp mở</option><option value="Đã đóng">Đã đóng</option></select>
               <button type="button" class="province-primary" @click="exportExams">Xuất danh sách</button>
+              <button type="button" class="province-primary" @click="createExam">Tạo kỳ thi</button>
             </div>
           </div>
           <div class="province-stats">
             <div><span>Kỳ thi</span><strong>{{ exams.length }}</strong></div><div><span>Tổng chỉ tiêu</span><strong>{{ exams.reduce((sum, exam) => sum + exam.quota, 0).toLocaleString() }}</strong></div><div><span>Hồ sơ đã nộp</span><strong>{{ exams.reduce((sum, exam) => sum + exam.registered, 0).toLocaleString() }}</strong></div>
           </div>
           <div class="province-table-wrap"><table class="province-table"><thead><tr><th>Mã kỳ thi</th><th>Tên kỳ thi</th><th>Ngày thi</th><th>Chỉ tiêu</th><th>Đăng ký</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-            <tr v-for="exam in filteredExams" :key="exam.id"><td><code>{{ exam.id }}</code></td><td>{{ exam.name }}</td><td>{{ exam.date }}</td><td>{{ exam.quota }}</td><td>{{ exam.registered }}</td><td><span :class="['province-badge', exam.statusClass]">{{ exam.status }}</span></td><td><div class="province-actions"><button type="button" @click="toggleExam(exam)">{{ exam.status === 'Đang mở' ? 'Đóng kỳ thi' : 'Mở kỳ thi' }}</button><button type="button" @click="editExam(exam)">Sửa</button></div></td></tr>
+            <tr v-for="exam in filteredExams" :key="exam.id"><td><code>{{ exam.id }}</code></td><td>{{ exam.name }}</td><td>{{ exam.date }}</td><td>{{ exam.quota }}</td><td>{{ exam.registered }}</td><td><span :class="['province-badge', exam.statusClass]">{{ exam.status }}</span></td><td><div class="province-actions"><button type="button" @click="toggleExam(exam)">{{ exam.status === 'Đang mở' ? 'Đóng kỳ thi' : 'Mở kỳ thi' }}</button><button type="button" @click="editExam(exam)">Sửa</button><button type="button" :disabled="publishingExam === exam.uuid" @click="publishExamResults(exam)">Công bố kết quả</button></div></td></tr>
           </tbody></table></div>
+          <ExamFormModal v-if="examModalOpen" :exam-id="editingExamId" @close="examModalOpen = false" @saved="onExamSaved" />
         </div>
 
         <div v-else-if="route.name === 'province-admin-applications'" class="province-card">
@@ -234,8 +236,10 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import PageLayout from '@/components/layout/PageLayout.vue'
-import { provinceAdminApi, type AdminApplication, type AdminExam, type AdminSchool, type AdminReport, type DistrictAccount, type ProvinceAdminStats } from '@/services/api'
+import { provinceAdminApi, provinceManagementApi, type AdminApplication, type AdminExam, type AdminSchool, type AdminReport, type DistrictAccount, type ExamDetail, type ProvinceAdminStats } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import ExamFormModal from '../Exams/ExamFormModal.vue'
+import { provinceErrorMessage } from '../provinceManagement'
 
 const route = useRoute()
 const toast = useToast()
@@ -270,7 +274,11 @@ const statusClass = (status: string) => status === 'approved' || status === 'com
     : 'submitted'
 const label = (status: string) => statusLabels[status] ?? status
 const formatDate = (date?: string | null) => date ? new Date(date).toLocaleDateString('vi-VN') : '—'
-const exams = ref<Array<{ id: string; name: string; date: string; quota: number; registered: number; status: string; statusClass: string }>>([])
+const exams = ref<Array<{ id: string; uuid: string; rawStatus: string; name: string; date: string; quota: number; registered: number; status: string; statusClass: string }>>([])
+const mapExam = (exam: AdminExam) => ({
+  id: exam.code, uuid: exam.id, rawStatus: exam.status, name: exam.name, date: formatDate(exam.exam_date),
+  quota: exam.allocated_seats, registered: exam.application_count, status: label(exam.status), statusClass: statusClass(exam.status),
+})
 const applications = ref<Array<{ key: string; id: string; student: string; school: string; department: string; date: string; status: string; statusClass: string }>>([])
 const accounts = ref<Array<{ id: string; name: string; email: string; role: string; status: string; statusClass: string }>>([])
 const provinceReports = ref<Array<{ id: string; title: string; period: string; created: string; status: string; statusClass: string }>>([])
@@ -317,10 +325,7 @@ onMounted(async () => {
   else toast.error('Không thể tải thống kê tỉnh', 'Vui lòng thử lại sau.')
   if (schoolsResult.status === 'fulfilled') provinceSchools.value = schoolsResult.value
   else toast.error('Không thể tải trường học', 'Vui lòng thử lại sau.')
-  if (examsResult.status === 'fulfilled') exams.value = examsResult.value.map((exam: AdminExam) => ({
-    id: exam.code, name: exam.name, date: formatDate(exam.exam_date), quota: exam.allocated_seats,
-    registered: exam.application_count, status: label(exam.status), statusClass: statusClass(exam.status),
-  }))
+  if (examsResult.status === 'fulfilled') exams.value = examsResult.value.map(mapExam)
   else toast.error('Không thể tải kỳ thi', 'Vui lòng thử lại sau.')
   if (applicationsResult.status === 'fulfilled') applications.value = applicationsResult.value.map((application: AdminApplication) => ({
     key: `${application.id}-${application.choice_number}`,
@@ -344,8 +349,52 @@ onMounted(async () => {
   else toast.error('Không thể tải báo cáo', 'Vui lòng thử lại sau.')
 })
 
-const toggleExam = (exam: (typeof exams.value)[number]) => toast.info('Chưa hỗ trợ cập nhật kỳ thi', exam.name)
-const editExam = (exam: (typeof exams.value)[number]) => toast.info('Chưa hỗ trợ chỉnh sửa kỳ thi', exam.name)
+const reloadExams = async () => {
+  try {
+    exams.value = (await provinceAdminApi.listExams()).map(mapExam)
+  } catch {
+    toast.error('Không thể tải kỳ thi', 'Vui lòng thử lại sau.')
+  }
+}
+const toggleExam = async (exam: (typeof exams.value)[number]) => {
+  const next = exam.rawStatus === 'open' ? 'closed' : 'open'
+  try {
+    await provinceManagementApi.setExamStatus(exam.uuid, next)
+    toast.success(next === 'open' ? 'Đã mở kỳ thi' : 'Đã đóng kỳ thi', exam.name)
+    await reloadExams()
+  } catch (err) {
+    toast.error('Không thể cập nhật kỳ thi', provinceErrorMessage(err, exam.name))
+  }
+}
+const examModalOpen = ref(false)
+const editingExamId = ref<string | null>(null)
+const createExam = () => {
+  editingExamId.value = null
+  examModalOpen.value = true
+}
+const editExam = (exam: (typeof exams.value)[number]) => {
+  editingExamId.value = exam.uuid
+  examModalOpen.value = true
+}
+const onExamSaved = async (saved: ExamDetail) => {
+  examModalOpen.value = false
+  toast.success(editingExamId.value ? 'Đã cập nhật kỳ thi' : 'Đã tạo kỳ thi', saved.name)
+  await reloadExams()
+}
+const publishingExam = ref('')
+const publishExamResults = async (exam: (typeof exams.value)[number]) => {
+  if (!window.confirm(`Công bố kết quả kỳ thi "${exam.name}"?\n\nHồ sơ đã duyệt được xét trúng tuyển theo chỉ tiêu, hồ sơ bị từ chối là không trúng tuyển. Hồ sơ chưa duyệt sẽ chưa được công bố.`)) return
+  publishingExam.value = exam.uuid
+  try {
+    const result = await provinceManagementApi.publishResults(exam.uuid)
+    toast.success('Đã công bố kết quả', `${result.admitted} trúng tuyển · ${result.waitlisted} chờ xét · ${result.not_admitted} không trúng tuyển · ${result.pending} hồ sơ chưa duyệt`)
+    await reloadExams()
+  } catch (err) {
+    toast.error('Không thể công bố kết quả', provinceErrorMessage(err, exam.name))
+  } finally {
+    publishingExam.value = ''
+  }
+}
 const exportCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
   const csv = [headers, ...rows].map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))

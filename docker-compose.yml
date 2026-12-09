@@ -1,0 +1,67 @@
+# Full stack: Nginx (Vue SPA + reverse proxy) -> Go API -> PostgreSQL gateway
+# database + one database node per province, with Redis for the account-status
+# cache.
+#
+#   JWT_SECRET=$(openssl rand -hex 32) docker compose up --build
+#
+# The web app is then served on http://localhost:${HTTP_PORT:-8088}.
+# PostgreSQL initialises the databases from database/postgresql/ the first time
+# the volume is created (docker compose down -v to start over).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: admissions_main
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/postgresql:/sql:ro
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d admissions_main"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./Backend/go
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/admissions_main?sslmode=disable
+      # Referenced by core.database_nodes.connection_env (see seed-central.sql).
+      PROVINCE_DATABASE_URL_HN: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/admissions_hn?sslmode=disable
+      PROVINCE_DATABASE_URL_HCM: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/admissions_hcm?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a long random value}
+      JWT_EXPIRY: ${JWT_EXPIRY:-24h}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+    ports:
+      - "${HTTP_PORT:-8088}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

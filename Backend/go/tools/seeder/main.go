@@ -106,7 +106,20 @@ func migrationTargets(centralURL string, provinceURLs map[string]string) []migra
 			migrationTarget{file: "03_add_school_contact_email.sql", database: code, url: url},
 		)
 	}
-	targets = append(targets, migrationTarget{file: "04_add_session_province_code.sql", database: "central", url: centralURL})
+	targets = append(targets,
+		migrationTarget{file: "04_add_session_province_code.sql", database: "central", url: centralURL},
+		migrationTarget{file: "05_add_database_nodes.sql", database: "central", url: centralURL},
+		migrationTarget{file: "06_permission_matrix_and_preschool.sql", database: "central", url: centralURL},
+	)
+	for _, code := range sortedProvinceCodes(provinceURLs) {
+		targets = append(targets,
+			migrationTarget{file: "07_province_preschool_and_exam_stage.sql", database: code, url: provinceURLs[code]},
+			migrationTarget{file: "08_remove_parent_role_province.sql", database: code, url: provinceURLs[code]},
+		)
+	}
+	targets = append(targets,
+		migrationTarget{file: "09_remove_parent_role_central.sql", database: "central", url: centralURL},
+	)
 	return targets
 }
 

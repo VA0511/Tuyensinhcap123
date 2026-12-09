@@ -44,6 +44,7 @@ type Session struct {
 	AccountID    uuid.UUID  `json:"account_id" db:"account_id"`
 	TokenHash    []byte     `json:"-" db:"token_hash"`
 	ProvinceCode *string    `json:"province_code,omitempty" db:"province_code"`
+	YearCode     *string    `json:"year_code,omitempty" db:"year_code"`
 	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
 	ExpiresAt    time.Time  `json:"expires_at" db:"expires_at"`
 	RevokedAt    *time.Time `json:"revoked_at,omitempty" db:"revoked_at"`
@@ -96,6 +97,5 @@ const (
 	RoleDistrictAdmin   = "district_admin"
 	RoleSchoolAdmin     = "school_admin"
 	RoleTeacher         = "teacher"
-	RoleParent          = "parent"
 	RoleStudent         = "student"
 )

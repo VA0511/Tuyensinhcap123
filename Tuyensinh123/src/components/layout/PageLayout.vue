@@ -5,8 +5,10 @@ import Sidebar from './Sidebar.vue'
 import Header from './Header.vue'
 import Toast from '@/components/ui/Toast.vue'
 import type { NavItem } from '@/types/navigation'
+import { useAuthStore } from '@/composables/useAuth'
 
 const props = defineProps<{ userName?: string }>()
+const authStore = useAuthStore()
 
 // Navigation config per role
 const navigationConfig: Record<string, NavItem[]> = {
@@ -15,16 +17,6 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'admission', label: 'Đăng ký tuyển sinh', to: '/student/admission', icon: 'DocumentPlusIcon' },
     { id: 'profile', label: 'Hồ sơ học sinh', to: '/student/profile', icon: 'UserCircleIcon' },
     { id: 'result', label: 'Tra cứu kết quả', to: '/student/result', icon: 'MagnifyingGlassIcon' }
-  ],
-  parent: [
-    { id: 'dashboard', label: 'Tổng quan', to: '/parent/dashboard', icon: 'HomeIcon' },
-    { id: 'admission', label: 'Đăng ký cho con', to: '/parent/admission', icon: 'DocumentPlusIcon' },
-    { id: 'applications', label: 'Hồ sơ đã nộp', to: '/parent/applications', icon: 'DocumentListIcon' },
-    { id: 'result', label: 'Tra cứu kết quả', to: '/parent/result', icon: 'MagnifyingGlassIcon' },
-    { id: 'profile', label: 'Hồ sơ con', to: '/parent/profile', icon: 'UserCircleIcon' },
-    { id: 'notifications', label: 'Thông báo', to: '/parent/notifications', icon: 'BellIcon' },
-    { id: 'help', label: 'Hướng dẫn & FAQ', to: '/parent/help', icon: 'HelpIcon' },
-    { id: 'contact', label: 'Liên hệ hỗ trợ', to: '/parent/contact', icon: 'EnvelopeIcon' }
   ],
   schooladmin: [
     { id: 'dashboard', label: 'Tổng quan trường', to: '/school-admin/dashboard', icon: 'HomeIcon' },
@@ -43,7 +35,8 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'quotas', label: 'Chỉ tiêu phân bổ', to: '/department-admin/quotas', icon: 'ChartBarIcon' },
     { id: 'inspections', label: 'Kiểm tra hồ sơ', to: '/department-admin/inspections', icon: 'ShieldCheckIcon' },
     { id: 'reports', label: 'Báo cáo phòng', to: '/department-admin/reports', icon: 'ChartBarIcon' },
-    { id: 'settings', label: 'Cài đặt phòng', to: '/department-admin/settings', icon: 'CogIcon' }
+    { id: 'settings', label: 'Cài đặt phòng', to: '/department-admin/settings', icon: 'CogIcon' },
+    { id: 'users', label: 'Quản lý người dùng', to: '/department-admin/users', icon: 'UsersIcon', permission: 'account.manage' }
   ],
   districtadmin: [
     { id: 'dashboard', label: 'Tổng quan', to: '/district-admin/dashboard', icon: 'HomeIcon' },
@@ -51,7 +44,8 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'exams', label: 'Kỳ thi & chỉ tiêu', to: '/district-admin/exams', icon: 'ClipboardDocumentListIcon' },
     { id: 'applications', label: 'Hồ sơ học sinh', to: '/district-admin/applications', icon: 'DocumentListIcon' },
     { id: 'accounts', label: 'Tài khoản quản lý', to: '/district-admin/accounts', icon: 'UserCircleIcon' },
-    { id: 'reports', label: 'Báo cáo & thống kê', to: '/district-admin/reports', icon: 'ChartBarIcon' }
+    { id: 'reports', label: 'Báo cáo & thống kê', to: '/district-admin/reports', icon: 'ChartBarIcon' },
+    { id: 'users', label: 'Quản lý người dùng', to: '/district-admin/users', icon: 'UsersIcon', permission: 'account.manage' }
   ],
   provinceadmin: [
     { id: 'dashboard', label: 'Tổng quan toàn tỉnh', to: '/province-admin/dashboard', icon: 'HomeIcon' },
@@ -62,7 +56,16 @@ const navigationConfig: Record<string, NavItem[]> = {
     { id: 'quotas', label: 'Phân bổ chỉ tiêu', to: '/province-admin/quotas', icon: 'ChartBarIcon' },
     { id: 'accounts', label: 'Tài khoản quản trị', to: '/province-admin/accounts', icon: 'UserCircleIcon' },
     { id: 'reports', label: 'Báo cáo & thống kê', to: '/province-admin/reports', icon: 'ChartBarIcon' },
-    { id: 'settings', label: 'Cài đặt hệ thống', to: '/province-admin/settings', icon: 'CogIcon' }
+    { id: 'settings', label: 'Cài đặt hệ thống', to: '/province-admin/settings', icon: 'CogIcon' },
+    { id: 'users', label: 'Quản lý người dùng', to: '/province-admin/users', icon: 'UsersIcon', permission: 'account.manage' }
+  ],
+  systemadmin: [
+    { id: 'dashboard', label: 'Tổng quan hệ thống', to: '/admin/dashboard', icon: 'HomeIcon' },
+    { id: 'provinces', label: 'Quản lý tỉnh/thành', to: '/admin/provinces', icon: 'MapIcon', permission: 'system.manage' },
+    { id: 'nodes', label: 'Quản lý Node (DB)', to: '/admin/nodes', icon: 'BuildingOfficeIcon', permission: 'system.manage' },
+    { id: 'routes', label: 'Mapping tỉnh – năm – node', to: '/admin/routes', icon: 'ClipboardDocumentListIcon', permission: 'system.manage' },
+    { id: 'academic-years', label: 'Năm học', to: '/admin/academic-years', icon: 'CalendarIcon', permission: 'system.manage' },
+    { id: 'province-admins', label: 'Admin tỉnh', to: '/admin/province-admins', icon: 'UsersIcon', permission: 'account.manage' }
   ]
 }
 
@@ -73,29 +76,32 @@ const sidebarOpen = ref(false)
 const role = computed(() => {
   const path = route.path
   if (path.startsWith('/student')) return 'student'
-  if (path.startsWith('/parent')) return 'parent'
   if (path.startsWith('/school-admin')) return 'schooladmin'
   if (path.startsWith('/department-admin')) return 'departmentadmin'
   if (path.startsWith('/district-admin')) return 'districtadmin'
   if (path.startsWith('/province-admin')) return 'provinceadmin'
+  if (path.startsWith('/admin')) return 'systemadmin'
   return 'student'
 })
 
-const navigation = computed(() => navigationConfig[role.value] || navigationConfig.student || [])
+// Menu by permission: items that declare a permission are shown only when the
+// signed-in user's token grants it.
+const navigation = computed(() => (navigationConfig[role.value] || navigationConfig.student || [])
+  .filter(item => !item.permission || authStore.hasPermission(item.permission)))
 
 // User info (in real app, get from auth store)
 const roleLabels: Record<string, string> = {
   student: 'Học sinh',
-  parent: 'Phụ huynh',
   schooladmin: 'Admin trường',
   departmentadmin: 'Admin phòng',
   districtadmin: 'Admin huyện',
-  provinceadmin: 'Admin sở'
+  provinceadmin: 'Admin sở',
+  systemadmin: 'System Admin'
 }
 
 const user = computed(() => ({
-  name: props.userName || (role.value === 'parent' ? 'Phụ huynh' : role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : 'Nguyễn Văn A'),
-  email: role.value === 'parent' ? 'parent@example.com' : role.value === 'districtadmin' ? 'district@example.com' : role.value === 'schooladmin' ? 'school@example.com' : role.value === 'departmentadmin' ? 'department@example.com' : role.value === 'provinceadmin' ? 'province@example.com' : 'student@example.com',
+  name: props.userName || (role.value === 'districtadmin' ? 'Nguyễn Minh Hà' : role.value === 'schooladmin' ? 'Ban tuyển sinh trường' : role.value === 'departmentadmin' ? 'Ban tuyển sinh phòng' : role.value === 'provinceadmin' ? 'Ban tuyển sinh Sở' : role.value === 'systemadmin' ? 'Quản trị hệ thống' : 'Nguyễn Văn A'),
+  email: role.value === 'districtadmin' ? 'district@example.com' : role.value === 'schooladmin' ? 'school@example.com' : role.value === 'departmentadmin' ? 'department@example.com' : role.value === 'provinceadmin' ? 'province@example.com' : role.value === 'systemadmin' ? 'admin@example.com' : 'student@example.com',
   avatar: null,
   role: roleLabels[role.value] || 'Học sinh'
 }))

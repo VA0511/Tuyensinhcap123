@@ -26,10 +26,34 @@ var (
 	ErrAccountLocked        = errors.New("account is locked")
 	ErrProvinceUnavailable  = errors.New("selected province is unavailable")
 	ErrProvinceAccessDenied = errors.New("account has no role in the selected province")
+	ErrProvinceRequired     = errors.New("province is required for this account")
+	// ErrProvinceSelectionRequired is wrapped by ProvinceChoiceError when an
+	// account holds roles in several provinces and none was chosen.
+	ErrProvinceSelectionRequired = errors.New("account belongs to several provinces; choose one")
 )
 
+// ProvinceChoiceError lists the provinces an account may sign in to when it
+// cannot be inferred. It is only returned after the password was verified.
+type ProvinceChoiceError struct {
+	Provinces []entity.Province
+}
+
+func (e *ProvinceChoiceError) Error() string { return ErrProvinceSelectionRequired.Error() }
+
+func (e *ProvinceChoiceError) Is(target error) bool { return target == ErrProvinceSelectionRequired }
+
+// RouteResolver checks that a province and academic year are routed to a
+// usable database node and returns the academic year the session will use.
+type RouteResolver interface {
+	ResolveYear(ctx context.Context, provinceCode, yearCode string) (string, error)
+}
+
 type AuthUseCase interface {
-	Login(ctx context.Context, username, password, provinceCode, ipAddress, userAgent string) (*LoginResult, error)
+	// Login signs in to a province (and optional academic year). Without a
+	// province, a global system administrator signs in to the gateway and any
+	// other account signs in to the province its roles belong to (a shared
+	// student account belongs to the province chosen at registration).
+	Login(ctx context.Context, username, password, provinceCode, yearCode, ipAddress, userAgent string) (*LoginResult, error)
 	ListAvailableProvinces(ctx context.Context) ([]entity.Province, error)
 	Logout(ctx context.Context, tokenHash []byte) error
 	RefreshToken(ctx context.Context, refreshToken string) (*LoginResult, error)
@@ -43,34 +67,66 @@ type LoginResult struct {
 	RefreshToken string                   `json:"refresh_token"`
 	ExpiresIn    int64                    `json:"expires_in"`
 	Account      *entity.AccountWithRoles `json:"account"`
+	// ProvinceCode is the province the session is bound to (empty for the gateway).
+	ProvinceCode string `json:"province_code"`
+	// Permissions granted by the roles active in the signed-in province.
+	Permissions []string `json:"permissions"`
+}
+
+// PermissionSource reads the permissions granted to role codes.
+type PermissionSource interface {
+	ListRolePermissions(ctx context.Context, roleCodes []string) ([]string, error)
+}
+
+// AuditLogger records system events in the gateway audit log.
+type AuditLogger interface {
+	WriteAuditLog(ctx context.Context, entry repository.AuditEntry) error
+}
+
+// Option configures optional collaborators of the auth use case.
+type Option func(*authUseCase)
+
+// WithPermissionSource puts the caller's permissions in issued tokens.
+func WithPermissionSource(source PermissionSource) Option {
+	return func(u *authUseCase) { u.permissions = source }
+}
+
+// WithAuditLogger records sign-in attempts.
+func WithAuditLogger(logger AuditLogger) Option {
+	return func(u *authUseCase) { u.audit = logger }
 }
 
 type authUseCase struct {
-	accountRepo   repository.AccountRepository
-	sessionRepo   repository.SessionRepository
-	jwtSecret     string
-	jwtExpiry     time.Duration
-	provinceCodes map[string]struct{}
+	accountRepo repository.AccountRepository
+	sessionRepo repository.SessionRepository
+	jwtSecret   string
+	jwtExpiry   time.Duration
+	routes      RouteResolver
+	permissions PermissionSource
+	audit       AuditLogger
 }
 
+// NewAuthUseCase creates the authentication use case. routes may be nil, in
+// which case every active province is accepted without an academic year.
 func NewAuthUseCase(
 	accountRepo repository.AccountRepository,
 	sessionRepo repository.SessionRepository,
 	jwtSecret string,
 	jwtExpiry time.Duration,
-	availableProvinceCodes ...string,
+	routes RouteResolver,
+	options ...Option,
 ) AuthUseCase {
-	provinceCodes := make(map[string]struct{}, len(availableProvinceCodes))
-	for _, code := range availableProvinceCodes {
-		provinceCodes[strings.ToUpper(strings.TrimSpace(code))] = struct{}{}
+	u := &authUseCase{
+		accountRepo: accountRepo,
+		sessionRepo: sessionRepo,
+		jwtSecret:   jwtSecret,
+		jwtExpiry:   jwtExpiry,
+		routes:      routes,
 	}
-	return &authUseCase{
-		accountRepo:   accountRepo,
-		sessionRepo:   sessionRepo,
-		jwtSecret:     jwtSecret,
-		jwtExpiry:     jwtExpiry,
-		provinceCodes: provinceCodes,
+	for _, option := range options {
+		option(u)
 	}
+	return u
 }
 
 func (u *authUseCase) ListAvailableProvinces(ctx context.Context) ([]entity.Province, error) {
@@ -78,27 +134,78 @@ func (u *authUseCase) ListAvailableProvinces(ctx context.Context) ([]entity.Prov
 	if err != nil {
 		return nil, err
 	}
-	if len(u.provinceCodes) == 0 {
+	if u.routes == nil {
 		return provinces, nil
 	}
 
 	available := make([]entity.Province, 0, len(provinces))
 	for _, province := range provinces {
-		if _, ok := u.provinceCodes[strings.ToUpper(province.Code)]; ok {
+		if _, err := u.routes.ResolveYear(ctx, province.Code, ""); err == nil {
 			available = append(available, province)
 		}
 	}
 	return available, nil
 }
 
-func (u *authUseCase) Login(ctx context.Context, username, password, provinceCode, ipAddress, userAgent string) (*LoginResult, error) {
-	provinceCode = strings.ToUpper(strings.TrimSpace(provinceCode))
-	available, err := u.isProvinceAvailable(ctx, provinceCode)
-	if err != nil {
-		return nil, err
+func (u *authUseCase) Login(ctx context.Context, username, password, provinceCode, yearCode, ipAddress, userAgent string) (*LoginResult, error) {
+	result, err := u.login(ctx, username, password, provinceCode, yearCode, ipAddress, userAgent)
+	auditProvince := strings.ToUpper(strings.TrimSpace(provinceCode))
+	if result != nil {
+		auditProvince = result.ProvinceCode
 	}
-	if !available {
-		return nil, ErrProvinceUnavailable
+	u.auditLogin(ctx, username, auditProvince, ipAddress, result, err)
+	return result, err
+}
+
+// auditLogin records successful and rejected sign-ins in the gateway log.
+func (u *authUseCase) auditLogin(ctx context.Context, username, provinceCode, ipAddress string, result *LoginResult, loginErr error) {
+	if u.audit == nil {
+		return
+	}
+	entry := repository.AuditEntry{
+		ProvinceCode: optionalString(provinceCode), EntityType: "account",
+		IPAddress: ipAddress, Details: map[string]any{"username": username},
+	}
+	if loginErr == nil && result != nil && result.Account != nil {
+		entry.Action = "auth.login"
+		entry.ActorAccountID = result.Account.ID
+		entry.EntityID = result.Account.ID.String()
+	} else {
+		entry.Action = "auth.login_failed"
+		if loginErr != nil {
+			entry.Details["reason"] = loginErr.Error()
+		}
+	}
+	if err := u.audit.WriteAuditLog(ctx, entry); err != nil {
+		log.Printf("Unable to write sign-in audit log: %v", err)
+	}
+}
+
+// effectivePermissions lists the permissions of the global roles and of the
+// roles held in the signed-in province.
+func (u *authUseCase) effectivePermissions(ctx context.Context, roles []entity.AccountRole, provinceCode string) ([]string, error) {
+	if u.permissions == nil {
+		return []string{}, nil
+	}
+	codes := make([]string, 0, len(roles))
+	for _, role := range roles {
+		if role.Scope == entity.RoleScopeGlobal ||
+			(provinceCode != "" && role.ProvinceCode != nil && strings.EqualFold(*role.ProvinceCode, provinceCode)) {
+			codes = append(codes, role.RoleCode)
+		}
+	}
+	return u.permissions.ListRolePermissions(ctx, codes)
+}
+
+func (u *authUseCase) login(ctx context.Context, username, password, provinceCode, yearCode, ipAddress, userAgent string) (*LoginResult, error) {
+	provinceCode = strings.ToUpper(strings.TrimSpace(provinceCode))
+	resolvedYear := ""
+	if provinceCode != "" {
+		year, err := u.resolveProvinceYear(ctx, provinceCode, yearCode)
+		if err != nil {
+			return nil, err
+		}
+		resolvedYear = year
 	}
 
 	// Get account by username
@@ -128,12 +235,30 @@ func (u *authUseCase) Login(ctx context.Context, username, password, provinceCod
 	if err != nil {
 		return nil, err
 	}
-	if !hasProvinceAccess(roles, provinceCode) {
+	if provinceCode == "" && !isSystemAdmin(roles) {
+		// No province chosen: use the province the account belongs to. Gateway
+		// administration (system admin without a province) touches no node.
+		inferred, err := u.inferProvince(ctx, roles)
+		if err != nil {
+			return nil, err
+		}
+		year, err := u.resolveProvinceYear(ctx, inferred, yearCode)
+		if err != nil {
+			return nil, err
+		}
+		provinceCode, resolvedYear = inferred, year
+	}
+	if provinceCode != "" && !hasProvinceAccess(roles, provinceCode) {
 		return nil, ErrProvinceAccessDenied
 	}
 
+	permissions, err := u.effectivePermissions(ctx, roles, provinceCode)
+	if err != nil {
+		return nil, err
+	}
+
 	// Generate tokens
-	accessToken, err := u.generateAccessToken(account, roles, provinceCode)
+	accessToken, err := u.generateAccessToken(account, roles, provinceCode, resolvedYear, permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +276,8 @@ func (u *authUseCase) Login(ctx context.Context, username, password, provinceCod
 	session := &entity.Session{
 		AccountID:    account.ID,
 		TokenHash:    refreshTokenHash,
-		ProvinceCode: &provinceCode,
+		ProvinceCode: optionalString(provinceCode),
+		YearCode:     optionalString(resolvedYear),
 		ExpiresAt:    time.Now().Add(u.jwtExpiry),
 		IPAddress:    &ipAddress,
 		UserAgent:    &userAgent,
@@ -175,7 +301,51 @@ func (u *authUseCase) Login(ctx context.Context, username, password, provinceCod
 			Account: *account,
 			Roles:   roles,
 		},
+		ProvinceCode: provinceCode,
+		Permissions:  permissions,
 	}, nil
+}
+
+// inferProvince picks the province of an account's province-scoped roles.
+// Accounts with roles in several active provinces must choose one.
+func (u *authUseCase) inferProvince(ctx context.Context, roles []entity.AccountRole) (string, error) {
+	seen := map[string]struct{}{}
+	codes := make([]string, 0, 1)
+	for _, role := range roles {
+		if role.Scope != entity.RoleScopeProvince || role.ProvinceCode == nil {
+			continue
+		}
+		code := strings.ToUpper(strings.TrimSpace(*role.ProvinceCode))
+		if _, ok := seen[code]; code == "" || ok {
+			continue
+		}
+		seen[code] = struct{}{}
+		codes = append(codes, code)
+	}
+	if len(codes) == 0 {
+		return "", ErrProvinceRequired
+	}
+	if len(codes) == 1 {
+		return codes[0], nil
+	}
+
+	provinces, err := u.accountRepo.ListActiveProvinces(ctx)
+	if err != nil {
+		return "", err
+	}
+	choices := make([]entity.Province, 0, len(codes))
+	for _, province := range provinces {
+		if _, ok := seen[strings.ToUpper(province.Code)]; ok {
+			choices = append(choices, province)
+		}
+	}
+	switch len(choices) {
+	case 0:
+		return "", ErrProvinceUnavailable
+	case 1:
+		return strings.ToUpper(choices[0].Code), nil
+	}
+	return "", &ProvinceChoiceError{Provinces: choices}
 }
 
 func (u *authUseCase) Logout(ctx context.Context, tokenHash []byte) error {
@@ -216,22 +386,33 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 	if err != nil {
 		return nil, err
 	}
-	if session.ProvinceCode == nil {
-		return nil, ErrProvinceUnavailable
+	provinceCode, resolvedYear := "", ""
+	if session.ProvinceCode == nil || *session.ProvinceCode == "" {
+		if !isSystemAdmin(roles) {
+			return nil, ErrProvinceUnavailable
+		}
+	} else {
+		provinceCode = *session.ProvinceCode
+		requestedYear := ""
+		if session.YearCode != nil {
+			requestedYear = *session.YearCode
+		}
+		resolvedYear, err = u.resolveProvinceYear(ctx, provinceCode, requestedYear)
+		if err != nil {
+			return nil, err
+		}
+		if !hasProvinceAccess(roles, provinceCode) {
+			return nil, ErrProvinceAccessDenied
+		}
 	}
-	available, err := u.isProvinceAvailable(ctx, *session.ProvinceCode)
+
+	permissions, err := u.effectivePermissions(ctx, roles, provinceCode)
 	if err != nil {
 		return nil, err
 	}
-	if !available {
-		return nil, ErrProvinceUnavailable
-	}
-	if !hasProvinceAccess(roles, *session.ProvinceCode) {
-		return nil, ErrProvinceAccessDenied
-	}
 
 	// Generate new access token
-	accessToken, err := u.generateAccessToken(account, roles, *session.ProvinceCode)
+	accessToken, err := u.generateAccessToken(account, roles, provinceCode, resolvedYear, permissions)
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +432,8 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 	newSession := &entity.Session{
 		AccountID:    account.ID,
 		TokenHash:    newRefreshTokenHash,
-		ProvinceCode: session.ProvinceCode,
+		ProvinceCode: optionalString(provinceCode),
+		YearCode:     optionalString(resolvedYear),
 		ExpiresAt:    time.Now().Add(u.jwtExpiry),
 		IPAddress:    session.IPAddress,
 		UserAgent:    session.UserAgent,
@@ -268,6 +450,8 @@ func (u *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*L
 			Account: *account,
 			Roles:   roles,
 		},
+		ProvinceCode: provinceCode,
+		Permissions:  permissions,
 	}, nil
 }
 
@@ -328,25 +512,47 @@ func (u *authUseCase) ValidateToken(ctx context.Context, tokenString string) (*e
 	}, nil
 }
 
-func (u *authUseCase) isProvinceAvailable(ctx context.Context, provinceCode string) (bool, error) {
-	if provinceCode == "" {
-		return false, nil
-	}
-	if len(u.provinceCodes) > 0 {
-		if _, ok := u.provinceCodes[provinceCode]; !ok {
-			return false, nil
-		}
-	}
+// resolveProvinceYear checks that the province is active and routed to a
+// usable node for the requested (or current) academic year.
+func (u *authUseCase) resolveProvinceYear(ctx context.Context, provinceCode, yearCode string) (string, error) {
 	provinces, err := u.accountRepo.ListActiveProvinces(ctx)
 	if err != nil {
-		return false, err
+		return "", err
 	}
+	active := false
 	for _, province := range provinces {
 		if strings.EqualFold(province.Code, provinceCode) {
-			return true, nil
+			active = true
+			break
 		}
 	}
-	return false, nil
+	if !active {
+		return "", ErrProvinceUnavailable
+	}
+	if u.routes == nil {
+		return strings.TrimSpace(yearCode), nil
+	}
+	year, err := u.routes.ResolveYear(ctx, provinceCode, yearCode)
+	if err != nil {
+		return "", ErrProvinceUnavailable
+	}
+	return year, nil
+}
+
+func isSystemAdmin(roles []entity.AccountRole) bool {
+	for _, role := range roles {
+		if role.Scope == entity.RoleScopeGlobal && role.RoleCode == entity.RoleSystemAdmin {
+			return true
+		}
+	}
+	return false
+}
+
+func optionalString(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 func hasProvinceAccess(roles []entity.AccountRole, provinceCode string) bool {
@@ -376,7 +582,7 @@ func (u *authUseCase) VerifyPassword(password, hash string) bool {
 	return err == nil
 }
 
-func (u *authUseCase) generateAccessToken(account *entity.Account, roles []entity.AccountRole, provinceCode string) (string, error) {
+func (u *authUseCase) generateAccessToken(account *entity.Account, roles []entity.AccountRole, provinceCode, yearCode string, permissions []string) (string, error) {
 	// Build role claims
 	roleClaims := make([]map[string]interface{}, len(roles))
 	for i, role := range roles {
@@ -391,7 +597,9 @@ func (u *authUseCase) generateAccessToken(account *entity.Account, roles []entit
 		"sub":           account.ID.String(),
 		"username":      account.Username,
 		"province_code": provinceCode,
+		"year_code":     yearCode,
 		"roles":         roleClaims,
+		"permissions":   permissions,
 		"iat":           time.Now().Unix(),
 		"exp":           time.Now().Add(u.jwtExpiry).Unix(),
 		"type":          "access",

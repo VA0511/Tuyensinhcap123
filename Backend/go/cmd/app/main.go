@@ -15,17 +15,24 @@ import (
 	"github.com/labstack/echo/v4"
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
 
+	"github.com/google/uuid"
+
 	"github.com/tuyensinhcap123/backend/internal/infra/api/handlers"
+	"github.com/tuyensinhcap123/backend/internal/infra/api/middleware"
 	"github.com/tuyensinhcap123/backend/internal/infra/api/routes"
+	"github.com/tuyensinhcap123/backend/internal/infra/cache"
 	"github.com/tuyensinhcap123/backend/internal/infra/postgresql"
 	"github.com/tuyensinhcap123/backend/internal/repository"
 	"github.com/tuyensinhcap123/backend/internal/usecase/account_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/auth_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/district_admin_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/management_admin_usecase"
-	"github.com/tuyensinhcap123/backend/internal/usecase/parent_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/province_management_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/registration_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/school_admin_usecase"
 	"github.com/tuyensinhcap123/backend/internal/usecase/student_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/system_admin_usecase"
+	"github.com/tuyensinhcap123/backend/internal/usecase/user_management_usecase"
 )
 
 func main() {
@@ -53,50 +60,118 @@ func main() {
 	pingCancel()
 	log.Println("Database connected successfully")
 
-	queryerPools := make(map[string]postgresql.Queryer, len(cfg.ProvinceDatabaseURLs))
-	for provinceCode, databaseURL := range cfg.ProvinceDatabaseURLs {
-		pool, err := pgxpool.New(context.Background(), databaseURL)
-		if err != nil {
-			log.Fatalf("Unable to initialize the %s province database connection", provinceCode)
-		}
-		pingCtx, pingCancel = context.WithTimeout(context.Background(), 5*time.Second)
-		if err := pool.Ping(pingCtx); err != nil {
-			pingCancel()
-			pool.Close()
-			log.Fatalf("Unable to connect to the %s province database", provinceCode)
-		}
-		pingCancel()
-		queryerPools[provinceCode] = pool
-		defer pool.Close()
-		log.Printf("%s province database connected successfully", provinceCode)
+	// Provincial requests are routed by (province, academic year) -> node using
+	// core.province_year_routes; each node names the variable holding its DSN.
+	nodeRegistry := postgresql.NewNodeRegistry(dbPool)
+	loadCtx, loadCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	if err := nodeRegistry.Reload(loadCtx); err != nil {
+		loadCancel()
+		log.Fatalf("Unable to load database node routes (run `go run ./tools/seeder migrate`): %v", err)
 	}
+	loadCancel()
+	defer nodeRegistry.Close()
+	log.Println("Database node routes loaded successfully")
 
 	// Initialize repositories
 	accountRepo := repository.NewAccountRepository(dbPool)
 	sessionRepo := repository.NewSessionRepository(dbPool)
-	studentRepo := repository.NewStudentRepository(postgresql.NewProvinceRouter(queryerPools))
+	systemAdminRepo := repository.NewSystemAdminRepository(dbPool)
+	userManagementRepo := repository.NewUserManagementRepository(dbPool)
+	provinceRouter := postgresql.NewRoutedProvinceRouter(nodeRegistry)
+	studentRepo := repository.NewStudentRepository(provinceRouter)
+	accountAssignmentRepo := repository.NewAccountAssignmentRepository(provinceRouter)
+	permissionRepo := repository.NewPermissionRepository(dbPool)
+	provinceManagementRepo := repository.NewProvinceManagementRepository(provinceRouter)
+
+	// Every authenticated request checks that its account is still active.
+	// The status is cached in Redis when REDIS_URL is set, in memory otherwise.
+	statusStore := cache.NewMemoryStore()
+	if redisURL := os.Getenv("REDIS_URL"); redisURL != "" {
+		redisCtx, redisCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		store, err := cache.NewRedisStore(redisCtx, redisURL)
+		redisCancel()
+		if err != nil {
+			log.Printf("Redis is unavailable, caching account status in memory: %v", err)
+		} else {
+			statusStore = store
+			log.Println("Redis connected successfully")
+		}
+	}
+	accountGuard := cache.NewAccountStatusGuard(statusStore, accountRepo, cache.DefaultStatusTTL)
+	middleware.SetAccountGuard(func(ctx context.Context, accountID uuid.UUID) error {
+		active, err := accountGuard.IsActive(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return middleware.ErrAccountInactive
+		}
+		return nil
+	})
 
 	// Initialize use cases
-	provinceCodes := make([]string, 0, len(cfg.ProvinceDatabaseURLs))
-	for provinceCode := range cfg.ProvinceDatabaseURLs {
-		provinceCodes = append(provinceCodes, provinceCode)
-	}
-	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry, provinceCodes...)
+	authUC := auth_usecase.NewAuthUseCase(accountRepo, sessionRepo, cfg.JWTSecret, cfg.JWTExpiry, nodeRegistry,
+		auth_usecase.WithPermissionSource(permissionRepo),
+		auth_usecase.WithAuditLogger(userManagementRepo),
+	)
+	systemAdminUC := system_admin_usecase.NewSystemAdminUseCase(systemAdminRepo, nodeRegistry)
+	provinceManagementUC := province_management_usecase.NewProvinceManagementUseCase(studentRepo, provinceManagementRepo)
+	userManagementUC := user_management_usecase.NewUserManagementUseCase(user_management_usecase.Dependencies{
+		Accounts:     accountRepo,
+		Sessions:     sessionRepo,
+		Users:        userManagementRepo,
+		Assignments:  accountAssignmentRepo,
+		Province:     studentRepo,
+		Routes:       nodeRegistry,
+		HashPassword: authUC.HashPassword,
+		WithProvince: func(ctx context.Context, provinceCode string) context.Context {
+			// The current academic year's node serves new accounts.
+			return postgresql.WithAcademicYear(postgresql.WithProvinceCode(ctx, provinceCode), "")
+		},
+		OnStatusChanged: accountGuard.Invalidate,
+	})
+	registrationUC := registration_usecase.NewRegistrationUseCase(registration_usecase.Dependencies{
+		Accounts:     accountRepo,
+		Users:        userManagementRepo,
+		Students:     repository.NewStudentRegistrationRepository(provinceRouter),
+		Routes:       nodeRegistry,
+		HashPassword: authUC.HashPassword,
+		WithProvince: func(ctx context.Context, provinceCode string) context.Context {
+			// New student records are written to the current academic year's node.
+			return postgresql.WithAcademicYear(postgresql.WithProvinceCode(ctx, provinceCode), "")
+		},
+	})
 	accountUC := account_usecase.NewAccountUseCase(accountRepo)
 	studentUC := student_usecase.NewStudentUseCase(studentRepo)
-	parentUC := parent_usecase.NewParentUseCase(studentRepo)
 	schoolAdminUC := school_admin_usecase.NewSchoolAdminUseCase(studentRepo)
 	districtAdminUC := district_admin_usecase.NewDistrictAdminUseCase(studentRepo, accountRepo)
 	managementAdminUC := management_admin_usecase.NewManagementAdminUseCase(studentRepo, accountRepo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authUC)
+	registrationHandler := handlers.NewRegistrationHandler(registrationUC)
 	accountHandler := handlers.NewAccountHandler(accountUC)
 	studentHandler := handlers.NewStudentHandler(studentUC)
-	parentHandler := handlers.NewParentHandler(parentUC)
 	schoolAdminHandler := handlers.NewSchoolAdminHandler(schoolAdminUC)
 	districtAdminHandler := handlers.NewDistrictAdminHandler(districtAdminUC)
 	managementAdminHandler := handlers.NewManagementAdminHandler(managementAdminUC)
+	systemAdminHandler := handlers.NewSystemAdminHandler(systemAdminUC)
+	userManagementHandler := handlers.NewUserManagementHandler(userManagementUC)
+	provinceManagementHandler := handlers.NewProvinceManagementHandler(provinceManagementUC)
+
+	// Gateway configuration changes go to the system audit log (core.audit_logs).
+	auditSystemChanges := middleware.AuditMutations(func(ctx context.Context, audit middleware.MutationAudit) {
+		params := make(map[string]any, len(audit.Params))
+		for name, value := range audit.Params {
+			params[name] = value
+		}
+		if err := userManagementRepo.WriteAuditLog(ctx, repository.AuditEntry{
+			ActorAccountID: audit.AccountID, Action: "system." + strings.ToLower(audit.Method),
+			EntityType: "gateway_config", EntityID: audit.Route, IPAddress: audit.IPAddress, Details: params,
+		}); err != nil {
+			log.Printf("Unable to write system audit log: %v", err)
+		}
+	})
 
 	// Initialize Echo
 	e := echo.New()
@@ -121,12 +196,15 @@ func main() {
 	// Register routes
 	api := e.Group("/api/v1")
 	routes.RegisterAuthRoutes(api, authHandler, authUC)
+	routes.RegisterRegistrationRoutes(api, registrationHandler)
 	routes.RegisterAccountRoutes(api, accountHandler, authUC)
 	routes.RegisterStudentRoutes(api, studentHandler)
-	routes.RegisterParentRoutes(api, parentHandler)
 	routes.RegisterSchoolAdminRoutes(api, schoolAdminHandler)
 	routes.RegisterDistrictAdminRoutes(api, districtAdminHandler)
 	routes.RegisterManagementAdminRoutes(api, managementAdminHandler)
+	routes.RegisterSystemAdminRoutes(api, systemAdminHandler, auditSystemChanges)
+	routes.RegisterUserManagementRoutes(api, userManagementHandler)
+	routes.RegisterProvinceManagementRoutes(api, provinceManagementHandler)
 
 	// Start server
 	go func() {
@@ -152,11 +230,10 @@ func main() {
 }
 
 type Config struct {
-	DatabaseURL          string
-	ProvinceDatabaseURLs map[string]string
-	Port                 string
-	JWTSecret            string
-	JWTExpiry            time.Duration
+	DatabaseURL string
+	Port        string
+	JWTSecret   string
+	JWTExpiry   time.Duration
 }
 
 func loadConfig() *Config {
@@ -167,40 +244,19 @@ func loadConfig() *Config {
 		}
 	}
 
-	databaseURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable")
-	provinceDatabaseURLs := loadProvinceDatabaseURLs()
-	if len(provinceDatabaseURLs) == 0 {
-		provinceDatabaseURLs["HN"] = databaseURL
+	// PROVINCE_DATABASE_URL remains an alias for the Hanoi node variable.
+	if legacyURL := os.Getenv("PROVINCE_DATABASE_URL"); legacyURL != "" {
+		if strings.TrimSpace(os.Getenv("PROVINCE_DATABASE_URL_HN")) == "" {
+			_ = os.Setenv("PROVINCE_DATABASE_URL_HN", legacyURL)
+		}
 	}
 
 	return &Config{
-		DatabaseURL:          databaseURL,
-		ProvinceDatabaseURLs: provinceDatabaseURLs,
-		Port:                 getEnv("PORT", "8080"),
-		JWTSecret:            getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
-		JWTExpiry:            jwtExpiry,
+		DatabaseURL: getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/admissions_main?sslmode=disable"),
+		Port:        getEnv("PORT", "8080"),
+		JWTSecret:   getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
+		JWTExpiry:   jwtExpiry,
 	}
-}
-
-func loadProvinceDatabaseURLs() map[string]string {
-	databaseURLs := make(map[string]string)
-	for _, entry := range os.Environ() {
-		key, value, ok := strings.Cut(entry, "=")
-		if !ok || !strings.HasPrefix(key, "PROVINCE_DATABASE_URL_") || value == "" {
-			continue
-		}
-		provinceCode := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(key, "PROVINCE_DATABASE_URL_")))
-		if provinceCode != "" {
-			databaseURLs[provinceCode] = value
-		}
-	}
-
-	if legacyURL := os.Getenv("PROVINCE_DATABASE_URL"); legacyURL != "" {
-		if _, exists := databaseURLs["HN"]; !exists {
-			databaseURLs["HN"] = legacyURL
-		}
-	}
-	return databaseURLs
 }
 
 func getEnv(key, defaultValue string) string {

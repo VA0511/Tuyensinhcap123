@@ -112,9 +112,6 @@ CREATE TABLE IF NOT EXISTS admissions.local_account_assignments (
         (role_code = 'teacher'
             AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
         OR
-        (role_code = 'parent'
-            AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
-        OR
         (role_code = 'student'
             AND department_id IS NULL AND district_id IS NULL AND school_id IS NOT NULL)
     ),
@@ -131,9 +128,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_district_uidx
 CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_school_uidx
     ON admissions.local_account_assignments (account_id, role_code, school_id)
     WHERE school_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_parent_uidx
-    ON admissions.local_account_assignments (account_id, role_code, school_id)
-    WHERE role_code = 'parent' AND school_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS local_assignments_student_uidx
     ON admissions.local_account_assignments (account_id, role_code, school_id)
     WHERE role_code = 'student' AND school_id IS NOT NULL;
@@ -181,11 +175,11 @@ CREATE INDEX IF NOT EXISTS students_current_class_idx
     ON admissions.students (current_class_id)
     WHERE current_class_id IS NOT NULL;
 
--- Guardians
+-- Guardians: contact details of the student, entered at registration.
+-- Parents and guardians have no account.
 CREATE TABLE IF NOT EXISTS admissions.guardians (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    account_id      UUID UNIQUE,
-    full_name       VARCHAR(250) NOT NULL,
+    full_name      VARCHAR(250) NOT NULL,
     phone           VARCHAR(40),
     email           VARCHAR(320),
     id_number       VARCHAR(50),
@@ -503,7 +497,7 @@ CREATE TABLE IF NOT EXISTS admissions.notifications (
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT notifications_title_not_blank CHECK (BTRIM(title) <> ''),
     CONSTRAINT notifications_recipient_role_check
-        CHECK (recipient_role IN ('student', 'parent', 'teacher', 'school_admin', 'district_admin', 'department_admin', 'province_admin'))
+        CHECK (recipient_role IN ('student', 'teacher','school_admin', 'district_admin', 'department_admin', 'province_admin'))
 );
 
 CREATE INDEX IF NOT EXISTS notifications_recipient_unread_idx

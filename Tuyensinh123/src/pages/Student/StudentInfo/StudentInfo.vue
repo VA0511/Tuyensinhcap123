@@ -26,6 +26,14 @@ const student = ref({
   status: ''
 })
 
+// The parent or guardian entered at registration (parents have no account).
+const RELATIONSHIP_LABELS: Record<string, string> = {
+  mother: 'Mẹ',
+  father: 'Bố',
+  guardian: 'Người giám hộ',
+  other: 'Khác',
+}
+
 const parent = ref({
   fullName: '—',
   phone: '—',
@@ -73,6 +81,7 @@ const studentStatusLabel = computed(() => {
 })
 const schoolTypeLabel = (value: string) => {
   const labels: Record<string, string> = {
+    preschool: 'Mầm non',
     primary: 'Tiểu học',
     secondary: 'Trung học',
     lower_secondary: 'Trung học cơ sở',
@@ -183,7 +192,7 @@ onMounted(async () => {
         fullName: profile.guardian.full_name,
         phone: profile.guardian.phone || '—',
         email: profile.guardian.email || '—',
-        relationship: profile.guardian.relationship,
+        relationship: RELATIONSHIP_LABELS[profile.guardian.relationship] || profile.guardian.relationship,
         occupation: profile.guardian.occupation || '—',
         address: profile.guardian.address || '—'
       }
@@ -386,7 +395,6 @@ const calculateAge = (dob: string) => {
                   <div class="profile__admission-item">
                     <dt>Năm học</dt>
                     <dd>
-                      <CalendarIcon class="icon-inline" aria-hidden="true" />
                       {{ admissionInfo.schoolYear }}
                     </dd>
                   </div>
@@ -397,7 +405,6 @@ const calculateAge = (dob: string) => {
                   <div class="profile__admission-item">
                     <dt>Trường đăng ký</dt>
                     <dd>
-                      <BuildingOfficeIcon class="icon-inline" aria-hidden="true" />
                       {{ admissionInfo.school }}
                     </dd>
                   </div>

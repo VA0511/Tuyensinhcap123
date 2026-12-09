@@ -259,6 +259,7 @@ const schoolTypeLabel = (type: string) => ({
   upper_secondary: 'THPT',
   lower_secondary: 'THCS',
   secondary: 'THCS',
+  preschool: 'Mầm non',
   primary: 'Tiểu học',
   combined: 'Liên cấp',
 }[type] ?? type)
@@ -281,7 +282,6 @@ const roleLabel = (role: string) => ({
   school_admin: 'Admin trường',
   teacher: 'Giáo viên',
   department_admin: 'Admin phòng',
-  parent: 'Phụ huynh',
   student: 'Học sinh',
 }[role] ?? role)
 const toStatus = (status: string) => status === 'completed' ? 'Đã xuất'

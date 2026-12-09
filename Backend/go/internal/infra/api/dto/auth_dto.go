@@ -2,14 +2,26 @@ package dto
 
 // LoginRequest represents the login request payload
 type LoginRequest struct {
-	Username     string `json:"username" validate:"required"`
-	Password     string `json:"password" validate:"required,min=6"`
-	ProvinceCode string `json:"province_code" validate:"required"`
+	Username string `json:"username" validate:"required"`
+	Password string `json:"password" validate:"required,min=6"`
+	// ProvinceCode is optional: when empty the province is taken from the
+	// account's roles (a system administrator signs in to the gateway).
+	ProvinceCode string `json:"province_code"`
+	// YearCode optionally selects an academic year; empty means the current year.
+	YearCode string `json:"year_code,omitempty"`
 }
 
 type ProvinceResponse struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
+}
+
+// ProvinceSelectionResponse is returned (409) when an account belongs to
+// several provinces and the sign-in must name one of them.
+type ProvinceSelectionResponse struct {
+	Error     string             `json:"error"`
+	Message   string             `json:"message"`
+	Provinces []ProvinceResponse `json:"provinces"`
 }
 
 // LoginResponse represents the login response payload
@@ -18,6 +30,44 @@ type LoginResponse struct {
 	RefreshToken string          `json:"refresh_token"`
 	ExpiresIn    int64           `json:"expires_in"`
 	Account      AccountResponse `json:"account"`
+	// ProvinceCode is the province the session uses (empty for the gateway).
+	ProvinceCode string `json:"province_code"`
+}
+
+// RegisterStudentRequest creates a shared student account in one province.
+type RegisterStudentRequest struct {
+	ProvinceCode string `json:"province_code"`
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	LastName     string `json:"last_name"`
+	FirstName    string `json:"first_name"`
+	// DateOfBirth uses the YYYY-MM-DD format.
+	DateOfBirth string `json:"date_of_birth"`
+	Gender      string `json:"gender,omitempty"`
+	Email       string `json:"email,omitempty"`
+	Phone       string `json:"phone,omitempty"`
+	// Guardian is the student's parent or guardian (no parent account is created).
+	Guardian RegisterGuardianRequest `json:"guardian"`
+}
+
+// RegisterGuardianRequest is the parent or guardian entered at registration.
+type RegisterGuardianRequest struct {
+	FullName string `json:"full_name"`
+	// Relationship is mother, father, guardian or other.
+	Relationship string `json:"relationship"`
+	Phone        string `json:"phone"`
+	Email        string `json:"email,omitempty"`
+	Occupation   string `json:"occupation,omitempty"`
+	Address      string `json:"address,omitempty"`
+}
+
+// RegisterStudentResponse describes the created student account.
+type RegisterStudentResponse struct {
+	AccountID    string `json:"account_id"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"display_name"`
+	ProvinceCode string `json:"province_code"`
+	StudentCode  string `json:"student_code"`
 }
 
 // RefreshTokenRequest represents the refresh token request payload
@@ -41,6 +91,8 @@ type AccountResponse struct {
 	Phone       *string        `json:"phone,omitempty"`
 	Status      string         `json:"status"`
 	Roles       []RoleResponse `json:"roles"`
+	// Permissions active in the signed-in province (menu and route checks).
+	Permissions []string `json:"permissions"`
 }
 
 // RoleResponse represents a role in responses

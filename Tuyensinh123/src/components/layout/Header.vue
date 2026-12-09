@@ -17,9 +17,6 @@ const route = useRoute()
 const userMenuOpen = ref(false)
 
 const roleContext = computed(() => {
-  if (route.path.startsWith('/parent')) {
-    return { name: 'Nguyễn Văn B', email: 'parent@example.com', role: 'Phụ huynh', home: '/parent/dashboard', profile: '/parent/profile' }
-  }
   if (route.path.startsWith('/district-admin')) {
     return { name: 'Nguyễn Văn A', email: 'district@example.com', role: 'Admin huyện', home: '/district-admin/dashboard', profile: '/district-admin/accounts' }
   }

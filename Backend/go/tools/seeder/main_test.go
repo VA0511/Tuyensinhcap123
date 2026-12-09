@@ -7,8 +7,8 @@ func TestMigrationTargetsUseConfiguredProvinceDatabases(t *testing.T) {
 		"HN":  "hanoi-config",
 		"HCM": "hcm-config",
 	})
-	if len(targets) != 6 {
-		t.Fatalf("got %d migration targets, want 6", len(targets))
+	if len(targets) != 13 {
+		t.Fatalf("got %d migration targets, want 13", len(targets))
 	}
 
 	if targets[0].file != "01_create_core_schema.sql" ||
@@ -27,6 +27,25 @@ func TestMigrationTargetsUseConfiguredProvinceDatabases(t *testing.T) {
 		targets[5].file != "04_add_session_province_code.sql" ||
 		targets[5].database != "central" || targets[5].url != "central-config" {
 		t.Fatal("migrations are not routed to the configured databases")
+	}
+	if targets[6].file != "05_add_database_nodes.sql" ||
+		targets[6].database != "central" || targets[6].url != "central-config" {
+		t.Fatal("database node migration is not routed to the central database")
+	}
+	if targets[7].file != "06_permission_matrix_and_preschool.sql" || targets[7].database != "central" {
+		t.Fatal("permission matrix migration is not routed to the central database")
+	}
+	if targets[8].file != "07_province_preschool_and_exam_stage.sql" || targets[8].database != "HCM" ||
+		targets[10].file != "07_province_preschool_and_exam_stage.sql" ||
+		targets[10].database != "HN" || targets[10].url != "hanoi-config" {
+		t.Fatal("preschool migration is not routed to every province database")
+	}
+	if targets[9].file != "08_remove_parent_role_province.sql" || targets[9].database != "HCM" ||
+		targets[11].file != "08_remove_parent_role_province.sql" || targets[11].database != "HN" {
+		t.Fatal("parent removal migration is not routed to every province database")
+	}
+	if targets[12].file != "09_remove_parent_role_central.sql" || targets[12].database != "central" {
+		t.Fatal("central parent removal migration is not routed to the central database")
 	}
 }
 

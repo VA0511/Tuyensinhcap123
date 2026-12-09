@@ -83,6 +83,7 @@ const translatePriority = (value?: string | null) => {
 
 const schoolTypeLabel = (value: string) => {
   const labels: Record<string, string> = {
+    preschool: 'Mầm non',
     primary: 'Tiểu học',
     secondary: 'Trung học',
     lower_secondary: 'Trung học cơ sở',

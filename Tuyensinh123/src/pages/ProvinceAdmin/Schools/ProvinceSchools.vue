@@ -103,14 +103,22 @@
           <button class="page-btn" :disabled="currentPage === totalPages" @click="currentPage++">Sau</button>
         </div>
       </section>
+
+      <SchoolFormModal
+        v-if="schoolModalOpen"
+        :school-id="editingSchoolId"
+        @close="schoolModalOpen = false"
+        @saved="onSchoolSaved"
+      />
   </PageLayout>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import PageLayout from '@/components/layout/PageLayout.vue'
-import { provinceAdminApi, type AdminSchool } from '@/services/api'
+import { provinceAdminApi, type AdminSchool, type SchoolDetail } from '@/services/api'
 import { useToast } from '@/composables/useToast'
+import SchoolFormModal from './SchoolFormModal.vue'
 
 interface School {
   id: string
@@ -134,13 +142,15 @@ const districts = computed(() => [...new Set(schools.value.map(school => school.
 const mapSchoolType = (type: string): School['level'] => {
   if (type === 'upper_secondary') return 'CAP_3'
   if (type === 'primary') return 'CAP_1'
-  if (type === 'other') return 'MAM_NON'
+  if (type === 'other' || type === 'preschool') return 'MAM_NON'
   return 'CAP_2'
 }
 
 const mapSchool = (school: AdminSchool): School => {
   const level = mapSchoolType(school.type)
-  const levelLabel = ({ CAP_3: 'Cấp 3 (THPT)', CAP_2: 'Cấp 2 (THCS)', CAP_1: 'Cấp 1 (Tiểu học)', MAM_NON: 'Khác' } as const)[level]
+  const levelLabel = school.type === 'preschool'
+    ? 'Mầm non'
+    : ({ CAP_3: 'Cấp 3 (THPT)', CAP_2: 'Cấp 2 (THCS)', CAP_1: 'Cấp 1 (Tiểu học)', MAM_NON: 'Khác' } as const)[level]
   const fillPercent = school.allocated_seats > 0
     ? Math.min(100, Math.round(school.application_count / school.allocated_seats * 100))
     : 0
@@ -191,16 +201,31 @@ const summaryStats = computed(() => [
   { label: 'Đầy chỉ tiêu', value: schools.value.filter(s => s.fillPercent >= 100).length, color: '#ef4444' },
 ])
 
-onMounted(async () => {
+const loadSchools = async () => {
   try {
     schools.value = (await provinceAdminApi.listSchools()).map(mapSchool)
   } catch {
     toast.error('Không thể tải danh sách trường', 'Vui lòng thử lại sau.')
   }
-})
+}
 
-const openCreateModal = () => toast.info('Chưa hỗ trợ thêm trường', 'API quản lý trường chưa được cung cấp.')
-const editSchool = (school: School) => toast.info('Chưa hỗ trợ chỉnh sửa trường', school.name)
+onMounted(loadSchools)
+
+const schoolModalOpen = ref(false)
+const editingSchoolId = ref<string | null>(null)
+const openCreateModal = () => {
+  editingSchoolId.value = null
+  schoolModalOpen.value = true
+}
+const editSchool = (school: School) => {
+  editingSchoolId.value = school.id
+  schoolModalOpen.value = true
+}
+const onSchoolSaved = async (saved: SchoolDetail) => {
+  schoolModalOpen.value = false
+  toast.success(editingSchoolId.value ? 'Đã cập nhật trường' : 'Đã thêm trường', saved.name)
+  await loadSchools()
+}
 const viewDetail = (school: School) => toast.info(school.name, `${school.district || 'Chưa có đơn vị'} · ${school.registered} hồ sơ · ${school.quota} chỉ tiêu`)
 const manageQuota = (school: School) => toast.info('Chưa hỗ trợ chỉnh sửa chỉ tiêu', school.name)
 </script>

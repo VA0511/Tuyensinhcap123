@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/composables/useAuth'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -7,55 +8,58 @@ import Select from '@/components/ui/Select.vue'
 import Card from '@/components/ui/Card.vue'
 import { useToast } from '@/composables/useToast'
 import { CheckIcon, ShieldCheckIcon, ChartBarIcon, AcademicCapIcon } from '@/components/ui/icons'
-import { authApi, type ProvinceResponse } from '@/services/api'
 
 const authStore = useAuthStore()
+const route = useRoute()
 const { error: showError, success: showSuccess } = useToast()
 
+// The province is not chosen here: the backend signs each account in to the
+// province it belongs to (a student account uses the province chosen at
+// registration). Only an account with roles in several provinces is asked.
 const username = ref('')
 const password = ref('')
 const provinceCode = ref('')
-const provinces = ref<ProvinceResponse[]>([])
-const provincesLoading = ref(true)
-const provincesError = ref('')
 const rememberLogin = ref(true)
 const error = ref('')
 const loading = computed(() => authStore.loading)
-const provinceOptions = computed(() => provinces.value.map(province => ({
+const provinceChoices = computed(() => authStore.provinceChoices)
+const provinceOptions = computed(() => provinceChoices.value.map(province => ({
   value: province.code,
   label: province.name,
 })))
 
-onMounted(async () => {
-  try {
-    provinces.value = await authApi.listProvinces()
-    const onlyProvince = provinces.value[0]
-    if (provinces.value.length === 1 && onlyProvince) {
-      provinceCode.value = onlyProvince.code
-    }
-  } catch {
-    provincesError.value = 'Không thể tải danh sách tỉnh/thành phố. Vui lòng tải lại trang.'
-  } finally {
-    provincesLoading.value = false
+onMounted(() => {
+  authStore.resetProvinceChoices()
+  // Pre-fill the username after a registration.
+  if (typeof route.query.username === 'string') {
+    username.value = route.query.username
+  }
+})
+
+// A different account may belong to other provinces: ask again.
+watch(username, () => {
+  if (provinceChoices.value.length) {
+    authStore.resetProvinceChoices()
+    provinceCode.value = ''
   }
 })
 
 const features = [
   { icon: ShieldCheckIcon, title: 'Bảo mật tài khoản', desc: 'Quyền truy cập theo vai trò' },
   { icon: ChartBarIcon, title: 'Theo dõi minh bạch', desc: 'Cập nhật trạng thái từng bước' },
-  { icon: AcademicCapIcon, title: 'Dễ dàng sử dụng', desc: 'Thiết kế cho học sinh và phụ huynh' }
+  { icon: AcademicCapIcon, title: 'Dễ dàng sử dụng', desc: 'Một tài khoản cho mỗi học sinh' }
 ]
 
 const handleLogin = async () => {
   error.value = ''
 
-  if (!provinceCode.value) {
-    error.value = 'Vui lòng chọn tỉnh/thành phố'
+  if (!username.value || !password.value) {
+    error.value = 'Vui lòng nhập tên đăng nhập và mật khẩu'
     return
   }
 
-  if (!username.value || !password.value) {
-    error.value = 'Vui lòng nhập tên đăng nhập và mật khẩu'
+  if (provinceChoices.value.length && !provinceCode.value) {
+    error.value = 'Vui lòng chọn tỉnh/thành phố'
     return
   }
 
@@ -65,7 +69,9 @@ const handleLogin = async () => {
     showSuccess('Đăng nhập thành công', `Chào mừng ${authStore.account?.display_name || ''}!`)
   } else {
     error.value = authStore.error || 'Đăng nhập thất bại'
-    showError('Đăng nhập thất bại', error.value)
+    if (!provinceChoices.value.length) {
+      showError('Đăng nhập thất bại', error.value)
+    }
   }
 }
 </script>
@@ -141,26 +147,16 @@ const handleLogin = async () => {
             <p>Nhập thông tin tài khoản để tiếp tục.</p>
           </header>
 
-          <div v-if="error || provincesError" class="login-error" role="alert">
+          <div v-if="error" class="login-error" role="alert">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
               <line x1="12" y1="8" x2="12" y2="12" />
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
-            <span>{{ error || provincesError }}</span>
+            <span>{{ error }}</span>
           </div>
 
           <form class="login-form" novalidate @submit.prevent="handleLogin">
-            <Select
-              v-model="provinceCode"
-              label="Tỉnh/Thành phố"
-              placeholder="Chọn tỉnh/thành phố"
-              :options="provinceOptions"
-              :error="error && !provinceCode ? 'Vui lòng chọn tỉnh/thành phố' : undefined"
-              :disabled="loading || provincesLoading || !!provincesError"
-              :required="true"
-            />
-
             <Input
               v-model="username"
               type="text"
@@ -185,6 +181,17 @@ const handleLogin = async () => {
               required
             />
 
+            <Select
+              v-if="provinceChoices.length"
+              v-model="provinceCode"
+              label="Tỉnh/Thành phố"
+              placeholder="Chọn tỉnh/thành phố"
+              :options="provinceOptions"
+              :error="error && !provinceCode ? 'Vui lòng chọn tỉnh/thành phố' : undefined"
+              :disabled="loading"
+              :required="true"
+            />
+
             <div class="login-form__options">
               <label class="login-form__remember">
                 <input v-model="rememberLogin" type="checkbox" />
@@ -206,6 +213,11 @@ const handleLogin = async () => {
             >
               Đăng nhập
             </Button>
+
+            <p class="login-form__register">
+              Học sinh chưa có tài khoản?
+              <RouterLink to="/register" class="login-form__mode">Đăng ký tài khoản học sinh</RouterLink>
+            </p>
           </form>
         </Card>
 
@@ -624,6 +636,32 @@ const handleLogin = async () => {
 }
 
 .login-form__forgot:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.login-form__register {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--space-1);
+  color: var(--color-neutral-500);
+  font-size: var(--text-sm);
+}
+
+.login-form__mode {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  color: var(--color-brand-700);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.login-form__mode:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }

@@ -30,6 +30,12 @@ func RegisterAuthRoutes(
 	protected.GET("/me", authHandler.Me)
 }
 
+// RegisterRegistrationRoutes exposes public student self-registration. The
+// province is chosen here once; later sign-ins use it automatically.
+func RegisterRegistrationRoutes(api *echo.Group, registrationHandler *handlers.RegistrationHandler) {
+	api.POST("/auth/register", registrationHandler.RegisterStudent)
+}
+
 func RegisterAccountRoutes(
 	api *echo.Group,
 	accountHandler *handlers.AccountHandler,
@@ -57,21 +63,6 @@ func RegisterStudentRoutes(api *echo.Group, studentHandler *handlers.StudentHand
 	students.GET("/applications/:id", studentHandler.GetApplication)
 	students.GET("/results", studentHandler.ListResults)
 	students.GET("/results/:applicationNo", studentHandler.GetResult)
-}
-
-func RegisterParentRoutes(api *echo.Group, parentHandler *handlers.ParentHandler) {
-	parents := api.Group("/parents")
-	parents.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
-	parents.Use(middleware.RequireRole("parent"))
-
-	parents.GET("/children", parentHandler.GetChildren)
-	parents.GET("/children/:studentId", parentHandler.GetChildProfile)
-	parents.GET("/children/:studentId/applications", parentHandler.ListChildApplications)
-	parents.POST("/children/:studentId/applications", parentHandler.CreateChildApplication)
-	parents.GET("/children/:studentId/applications/:id", parentHandler.GetChildApplication)
-	parents.GET("/children/:studentId/results", parentHandler.ListChildResults)
-	parents.GET("/children/:studentId/results/:applicationNo", parentHandler.GetChildResult)
-	parents.GET("/admission-options", parentHandler.GetAdmissionOptions)
 }
 
 func RegisterSchoolAdminRoutes(api *echo.Group, schoolAdminHandler *handlers.SchoolAdminHandler) {
@@ -137,6 +128,70 @@ func RegisterManagementAdminRoutes(api *echo.Group, adminHandler *handlers.Manag
 	departmentAdmin.GET("/inspections", adminHandler.DepartmentInspections)
 	departmentAdmin.GET("/accounts", adminHandler.DepartmentAccounts)
 	departmentAdmin.GET("/reports", adminHandler.DepartmentReports)
+}
+
+// RegisterSystemAdminRoutes exposes gateway administration to global system
+// administrators only. These endpoints use the central database.
+// extra middlewares (for example AuditMutations) run after the permission check.
+func RegisterSystemAdminRoutes(api *echo.Group, systemAdminHandler *handlers.SystemAdminHandler, extra ...echo.MiddlewareFunc) {
+	systemAdmin := api.Group("/system-admin")
+	systemAdmin.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+	systemAdmin.Use(middleware.RequireRole("system_admin", "global"))
+	systemAdmin.Use(middleware.RequirePermission("system.manage", "database.route.manage"))
+	systemAdmin.Use(extra...)
+
+	systemAdmin.GET("/overview", systemAdminHandler.Overview)
+	systemAdmin.GET("/provinces", systemAdminHandler.ListProvinces)
+	systemAdmin.POST("/provinces", systemAdminHandler.CreateProvince)
+	systemAdmin.PUT("/provinces/:code", systemAdminHandler.UpdateProvince)
+	systemAdmin.GET("/nodes", systemAdminHandler.ListNodes)
+	systemAdmin.POST("/nodes", systemAdminHandler.CreateNode)
+	systemAdmin.PUT("/nodes/:code", systemAdminHandler.UpdateNode)
+	systemAdmin.DELETE("/nodes/:code", systemAdminHandler.DeleteNode)
+	systemAdmin.POST("/nodes/:code/check", systemAdminHandler.CheckNode)
+	systemAdmin.GET("/academic-years", systemAdminHandler.ListAcademicYears)
+	systemAdmin.POST("/academic-years", systemAdminHandler.CreateAcademicYear)
+	systemAdmin.PUT("/academic-years/:code/current", systemAdminHandler.SetCurrentAcademicYear)
+	systemAdmin.GET("/routes", systemAdminHandler.ListRoutes)
+	systemAdmin.PUT("/routes", systemAdminHandler.SaveRoute)
+	systemAdmin.DELETE("/routes/:province/:year", systemAdminHandler.DeleteRoute)
+}
+
+// RegisterUserManagementRoutes exposes account creation to administrators who
+// manage users: system, province, department and district administrators.
+// The use case enforces which roles and units each of them may manage.
+func RegisterUserManagementRoutes(api *echo.Group, userManagementHandler *handlers.UserManagementHandler) {
+	users := api.Group("/users")
+	users.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+	users.Use(middleware.RequireAnyRole("system_admin", "province_admin", "department_admin", "district_admin"))
+	users.Use(middleware.RequirePermission("account.manage"))
+
+	users.GET("/options", userManagementHandler.Options)
+	users.GET("", userManagementHandler.List)
+	users.POST("", userManagementHandler.Create)
+	users.PUT("/:id/status", userManagementHandler.UpdateStatus)
+}
+
+// RegisterProvinceManagementRoutes adds the province administrator's write
+// operations next to the existing read-only /province-admin endpoints. Each
+// route also requires the matching permission from core.role_permissions.
+func RegisterProvinceManagementRoutes(api *echo.Group, handler *handlers.ProvinceManagementHandler) {
+	provinceAdmin := api.Group("/province-admin")
+	provinceAdmin.Use(middleware.JWTAuth(middleware.DefaultAuthConfig(getJWTSecret())))
+	provinceAdmin.Use(middleware.RequireRole("province_admin"))
+
+	examManage := middleware.RequirePermission("exam.manage")
+	provinceAdmin.GET("/academic-years", handler.ListAcademicYears, examManage)
+	provinceAdmin.GET("/exams/:id", handler.GetExam, examManage)
+	provinceAdmin.POST("/exams", handler.CreateExam, examManage)
+	provinceAdmin.PUT("/exams/:id", handler.UpdateExam, examManage)
+	provinceAdmin.PUT("/exams/:id/status", handler.UpdateExamStatus, examManage)
+	provinceAdmin.POST("/exams/:id/publish-results", handler.PublishResults, middleware.RequirePermission("result.publish"))
+
+	schoolManage := middleware.RequirePermission("school.manage")
+	provinceAdmin.GET("/schools/:id", handler.GetSchool, schoolManage)
+	provinceAdmin.POST("/schools", handler.CreateSchool, schoolManage)
+	provinceAdmin.PUT("/schools/:id", handler.UpdateSchool, schoolManage)
 }
 
 func getJWTSecret() string {

@@ -202,10 +202,7 @@ func (r *accountRepository) ListActiveProvinces(ctx context.Context) ([]entity.P
 	rows, err := r.db.Query(ctx, `
 		SELECT province.province_code, province.province_name
 		FROM core.provinces province
-		JOIN core.province_databases database
-		  ON database.province_code = province.province_code
 		WHERE province.is_active = TRUE
-		  AND database.status = 'active'
 		ORDER BY province.province_name
 	`)
 	if err != nil {
@@ -246,19 +243,19 @@ func NewSessionRepository(db *pgxpool.Pool) SessionRepository {
 
 func (r *sessionRepository) Create(ctx context.Context, session *entity.Session) error {
 	query := `
-		INSERT INTO core.sessions (account_id, token_hash, province_code, expires_at, ip_address, user_agent)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO core.sessions (account_id, token_hash, province_code, year_code, expires_at, ip_address, user_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, created_at
 	`
 	return r.db.QueryRow(ctx, query,
-		session.AccountID, session.TokenHash, session.ProvinceCode, session.ExpiresAt,
+		session.AccountID, session.TokenHash, session.ProvinceCode, session.YearCode, session.ExpiresAt,
 		session.IPAddress, session.UserAgent,
 	).Scan(&session.ID, &session.CreatedAt)
 }
 
 func (r *sessionRepository) GetByTokenHash(ctx context.Context, tokenHash []byte) (*entity.Session, error) {
 	query := `
-		SELECT id, account_id, token_hash, province_code, created_at, expires_at, revoked_at,
+		SELECT id, account_id, token_hash, province_code, year_code, created_at, expires_at, revoked_at,
 		       ip_address::TEXT, user_agent
 		FROM core.sessions
 		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
@@ -266,7 +263,7 @@ func (r *sessionRepository) GetByTokenHash(ctx context.Context, tokenHash []byte
 	var session entity.Session
 	err := r.db.QueryRow(ctx, query, tokenHash).Scan(
 		&session.ID, &session.AccountID, &session.TokenHash,
-		&session.ProvinceCode,
+		&session.ProvinceCode, &session.YearCode,
 		&session.CreatedAt, &session.ExpiresAt, &session.RevokedAt,
 		&session.IPAddress, &session.UserAgent,
 	)

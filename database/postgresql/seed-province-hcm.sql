@@ -40,11 +40,16 @@ WHERE id IN (
     'a4000000-0000-4000-8000-000000000006'
 );
 
+-- a3...01 and a3...03 were notifications of the removed parent role.
 DELETE FROM admissions.notifications
 WHERE id IN (
+    'a3000000-0000-4000-8000-000000000001',
+    'a3000000-0000-4000-8000-000000000003',
     'a3000000-0000-4000-8000-000000000007',
     'a3000000-0000-4000-8000-000000000009'
 );
+
+DELETE FROM admissions.local_account_assignments WHERE role_code = 'parent';
 
 DELETE FROM admissions.system_settings
 WHERE setting_key = 'seed_dataset';
@@ -185,13 +190,14 @@ VALUES
         '30000000-0000-4000-8000-000000000010',
         'school_admin', '10000000-0000-4000-8000-000000000004', TRUE
     ),
+    -- Trường THPT Gia Định receives applications, so it needs a reviewer.
+    (
+        '30000000-0000-4000-8000-000000000016',
+        'school_admin', '10000000-0000-4000-8000-000000000007', TRUE
+    ),
     (
         '30000000-0000-4000-8000-000000000011',
         'teacher', '10000000-0000-4000-8000-000000000004', TRUE
-    ),
-    (
-        '30000000-0000-4000-8000-000000000012',
-        'parent', '10000000-0000-4000-8000-000000000003', TRUE
     ),
     (
         '30000000-0000-4000-8000-000000000013',
@@ -230,12 +236,17 @@ UPDATE admissions.local_account_assignments
 SET is_active = TRUE,
     department_id = NULL,
     district_id = NULL,
+    school_id = '10000000-0000-4000-8000-000000000007'
+WHERE account_id = '30000000-0000-4000-8000-000000000016'
+  AND role_code = 'school_admin';
+
+UPDATE admissions.local_account_assignments
+SET is_active = TRUE,
+    department_id = NULL,
+    district_id = NULL,
     school_id = '10000000-0000-4000-8000-000000000003'
-WHERE account_id IN (
-    '30000000-0000-4000-8000-000000000012',
-    '30000000-0000-4000-8000-000000000013'
-)
-  AND role_code IN ('parent', 'student');
+WHERE account_id = '30000000-0000-4000-8000-000000000013'
+  AND role_code = 'student';
 
 UPDATE admissions.applications
 SET student_id = '30000000-0000-4000-8000-000000000001'
@@ -291,17 +302,16 @@ ON CONFLICT (id) DO UPDATE SET
     status = 'active',
     updated_at = NOW();
 
+-- The guardian is contact information of the students; it has no account.
 INSERT INTO admissions.guardians (
-    id, account_id, full_name, phone, email, occupation, address, relationship
+    id, full_name, phone, email, occupation, address, relationship
 )
 VALUES (
     '40000000-0000-4000-8000-000000000002',
-    '30000000-0000-4000-8000-000000000012',
     'Lê Thúy Nga', '09091234512', 'le.thuy.nga@example.com',
     'Kế toán', 'Quận 1, TP. Hồ Chí Minh', 'mother'
 )
 ON CONFLICT (id) DO UPDATE SET
-    account_id = EXCLUDED.account_id,
     full_name = EXCLUDED.full_name,
     phone = EXCLUDED.phone,
     email = EXCLUDED.email,
@@ -400,7 +410,7 @@ VALUES
         'HCM-APP-2027-0001',
         '50000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000001',
-        '30000000-0000-4000-8000-000000000012',
+        '30000000-0000-4000-8000-000000000013',
         'Trường THCS Nguyễn Du',
         'approved', TIMESTAMPTZ '2026-11-20 09:00:00+07',
         '30000000-0000-4000-8000-000000000010',
@@ -412,7 +422,7 @@ VALUES
         'HCM-APP-2027-0002',
         '50000000-0000-4000-8000-000000000001',
         '30000000-0000-4000-8000-000000000002',
-        '30000000-0000-4000-8000-000000000012',
+        '30000000-0000-4000-8000-000000000010',
         'Trường THCS Nguyễn Du',
         'under_review', TIMESTAMPTZ '2026-11-21 10:00:00+07',
         '30000000-0000-4000-8000-000000000010',
@@ -474,14 +484,14 @@ FROM (VALUES
     (
         '60000000-0000-4000-8000-000000000001'::UUID,
         NULL::VARCHAR(24), 'submitted'::VARCHAR(24),
-        '30000000-0000-4000-8000-000000000012'::UUID,
-        'Phụ huynh đã nộp hồ sơ trực tuyến.', TIMESTAMPTZ '2026-11-20 09:00:00+07'
+        '30000000-0000-4000-8000-000000000013'::UUID,
+        'Học sinh đã nộp hồ sơ trực tuyến.', TIMESTAMPTZ '2026-11-20 09:00:00+07'
     ),
     (
         '60000000-0000-4000-8000-000000000002'::UUID,
         NULL::VARCHAR(24), 'submitted'::VARCHAR(24),
-        '30000000-0000-4000-8000-000000000012'::UUID,
-        'Phụ huynh đã nộp hồ sơ trực tuyến.', TIMESTAMPTZ '2026-11-21 10:00:00+07'
+        '30000000-0000-4000-8000-000000000010'::UUID,
+        'Nhà trường tiếp nhận hồ sơ nộp trực tiếp.', TIMESTAMPTZ '2026-11-21 10:00:00+07'
     ),
     (
         '60000000-0000-4000-8000-000000000002'::UUID,
@@ -634,15 +644,15 @@ VALUES
 ON CONFLICT (class_id, student_id) DO NOTHING;
 
 UPDATE admissions.application_status_history
-SET changed_by_account_id = '30000000-0000-4000-8000-000000000012',
-    note = 'Phụ huynh đã nộp hồ sơ trực tuyến.'
+SET changed_by_account_id = '30000000-0000-4000-8000-000000000013',
+    note = 'Học sinh đã nộp hồ sơ trực tuyến.'
 WHERE application_id = '60000000-0000-4000-8000-000000000001'
   AND to_status = 'submitted'
   AND changed_at = TIMESTAMPTZ '2026-11-20 09:00:00+07';
 
 UPDATE admissions.application_status_history
-SET changed_by_account_id = '30000000-0000-4000-8000-000000000012',
-    note = 'Phụ huynh đã nộp hồ sơ trực tuyến.'
+SET changed_by_account_id = '30000000-0000-4000-8000-000000000010',
+    note = 'Nhà trường tiếp nhận hồ sơ nộp trực tiếp.'
 WHERE application_id = '60000000-0000-4000-8000-000000000002'
   AND to_status = 'submitted'
   AND changed_at = TIMESTAMPTZ '2026-11-21 10:00:00+07';
@@ -705,7 +715,7 @@ INSERT INTO admissions.announcements (
 VALUES (
     'a2000000-0000-4000-8000-000000000002',
     'Hướng dẫn theo dõi hồ sơ dự tuyển',
-    'Phụ huynh có thể theo dõi trạng thái hồ sơ sau khi nộp và bổ sung giấy tờ theo yêu cầu của nhà trường.',
+    'Học sinh có thể theo dõi trạng thái hồ sơ sau khi nộp và bổ sung giấy tờ theo yêu cầu của nhà trường.',
     'school', '10000000-0000-4000-8000-000000000004',
     TIMESTAMPTZ '2026-11-26 08:00:00+07',
     TIMESTAMPTZ '2027-06-30 23:59:59+07',
@@ -857,26 +867,10 @@ INSERT INTO admissions.notifications (
 )
 VALUES
     (
-        'a3000000-0000-4000-8000-000000000001',
-        '30000000-0000-4000-8000-000000000012', 'parent',
-        'Đã tiếp nhận hồ sơ',
-        'Hồ sơ HCM-APP-2027-0001 đã được tiếp nhận.',
-        'application_update', 'application',
-        '60000000-0000-4000-8000-000000000001'
-    ),
-    (
         'a3000000-0000-4000-8000-000000000002',
         '30000000-0000-4000-8000-000000000013', 'student',
         'Hồ sơ dự tuyển đã được nộp',
-        'Phụ huynh đã nộp hồ sơ tuyển sinh của em.',
-        'application_update', 'application',
-        '60000000-0000-4000-8000-000000000001'
-    ),
-    (
-        'a3000000-0000-4000-8000-000000000003',
-        '30000000-0000-4000-8000-000000000012', 'parent',
-        'Hồ sơ đã được duyệt',
-        'Hồ sơ HCM-APP-2027-0001 của học sinh đã có kết quả tuyển sinh.',
+        'Hồ sơ tuyển sinh HCM-APP-2027-0001 của em đã được nộp thành công.',
         'application_update', 'application',
         '60000000-0000-4000-8000-000000000001'
     ),
